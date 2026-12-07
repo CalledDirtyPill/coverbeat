@@ -85,8 +85,8 @@ into `<workspace>/fonts/`, or give you a font path (`--font`, `--font-bold`).
    size on any template; on the neon ones also the waveform along the bottom (threads of light, bars, liquid, none), several colours at
    once, their own background picture and a vertical version. One or two plain sentences, only what applies to the
    templates you suggest ([table](references/templates.md#what-can-be-changed)). If they want to see
-   options before giving you files, show [assets/templates.jpg](assets/templates.jpg). Set the choice in
-   `project.json` → `template`.
+   options before giving you files, show [assets/templates.jpg](assets/templates.jpg). Set their choice with
+   `coverbeat template <id> <template>`; do not edit `project.json` by hand.
 3. **Then tell them the colours can change.** Say the colours were taken from the cover and offer
    `coverbeat colors <id> --preview --json --out colors.json`: one labelled picture per preset (from_cover, neon_pink, ice,
    sunset, gold, forest, violet, mono, and the many-coloured rainbow, candy, vaporwave, cover_multi; example [assets/colors.jpg](assets/colors.jpg)). Apply with
@@ -106,7 +106,8 @@ into `<workspace>/fonts/`, or give you a font path (`--font`, `--font-bold`).
    poll it or run it in the background. Give them the `url`; say: press space the moment each line starts, Backspace undoes, click any line
    to fine-tune it, press save at the end. Then **end your turn**. Saving writes `projects/<id>/<id>.lrc` and the timeline. When they carry
    on, run `coverbeat tap <id> --status --json --out tap.json` before the preview: `saved` must be true; mention `not_timed` lines; nothing
-   needs importing. Run `tap` again to adjust; it starts from their times. No sheet yet? The page lets them paste one.
+   needs importing. Run `tap` again to adjust; it starts from their times. Once they have tapped, do
+   not run `coverbeat lyrics`: it would replace their work, and refuses to. No sheet yet? The page lets them paste one.
    If the page will not load (your harness ends processes a command leaves behind), ask them to run `coverbeat tap <id> --foreground` in
    their own terminal. If the page says it could not save, it offers the LRC as a download: bring that in with `import-timeline`.
    If you run somewhere without their screen (a remote or cloud machine), the page cannot reach them: ask for an .lrc instead.
@@ -118,7 +119,7 @@ into `<workspace>/fonts/`, or give you a font path (`--font`, `--font-bold`).
    - `needs_person`: whole stretches are wrong, and `render` will refuse. **If you can search the web, first look yourself** (once, a few
      minutes) for an .lrc of the released song, or of the original when theirs is a remake; save it exactly as found and run
      `coverbeat lyrics <id> --reference <file>`. Only its times are used, a file that does not fit is recognised and ignored, so trying costs
-     nothing; but never write one from memory. Still `needs_person`, or nothing found: say `say_to_person` and wait. They send
+     nothing; but never write one from memory, and never fill one in with times this program printed. Still `needs_person`, or nothing found: say `say_to_person` and wait. They send
      a file → the same command; otherwise `coverbeat tap <id>`: only the doubtful lines, already marked. Never edit the times or pass
      `--timing-confirmed-by-person` to get past this; that flag is for a person who has watched the lyrics in a preview.
 
@@ -140,7 +141,8 @@ into `<workspace>/fonts/`, or give you a font path (`--font`, `--font-bold`).
    - anything finer: the [template guide](references/templates.md). Never edit the installed package for this. Preview again.
 7. **Full render**: `coverbeat render <id> --json --out render.json`. If it answers `not rendered: the lyric timing failed its own check`, tell
    the person what it says and wait. It never overwrites; pick a new `--output`
-   name rather than `--overwrite` unless the file is one you made in this session.
+   name rather than `--overwrite` unless the file is one you made in this session. Files are large (about 150 MB a minute); for a smaller
+   one add `--quality medium` or `small`.
 8. **Report**: `ok` must be true (length matches, audio correlation > 0.98, loudness unchanged). Say where the video,
    `.srt` and `.lrc` are, what you verified (the numbers, the contact sheet) and what you did not (you did not watch or
    listen to all of it). Automatic and imported lyric timing counts as unreviewed until they confirm it; tapped timing is theirs.

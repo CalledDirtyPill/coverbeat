@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coverbeat"
-version = "0.3.0"
+version = "0.3.1"
 description = "Beat-reactive lyric music videos from one cover image, a song and its lyric sheet. Built to be driven by an AI agent skill."
 readme = "README.md"
 license = {text = "Apache-2.0"}

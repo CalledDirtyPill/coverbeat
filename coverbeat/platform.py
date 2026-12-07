@@ -91,8 +91,21 @@ def pick_encoder(preferred='auto'):
     return 'libx264'
 
 
-def encoder_args(name):
-    return list(ENCODERS[name])
+# How big the file gets. "high" is what ENCODERS says, about 20 Mbit/s; the others trade detail for size.
+SIZES = {'medium': {'cq': 25, 'crf': 21, 'rate': 10, 'peak': 14}, 'small': {'cq': 31, 'crf': 25, 'rate': 5, 'peak': 8}}
+QUALITIES = ('high', *SIZES)
+
+
+def encoder_args(name, size='high'):
+    args = list(ENCODERS[name])
+    if size == 'high':
+        return args
+    want = SIZES[size]
+    for flag, value in (('-cq', want['cq']), ('-crf', want['crf']), ('-global_quality', want['crf'] + 3), ('-b:v', f"{want['rate']}M"),
+                        ('-maxrate', f"{want['peak']}M"), ('-bufsize', f"{2 * want['peak']}M")):
+        if flag in args:
+            args[args.index(flag) + 1] = str(value)
+    return args
 
 
 # ---------------------------------------------------------------- fonts
@@ -141,6 +154,36 @@ def find_fonts(config=None, workspace=None):
         if Path(regular).is_file():
             return regular, bold if Path(bold).is_file() else regular
     return None, None
+
+
+# For characters the main font lacks (Korean, Thai, emoji...): (regular, bold), looked up in this order.
+OTHER_FONTS = {
+    'win32': [('malgun.ttf', 'malgunbd.ttf'), ('YuGothM.ttc', 'YuGothB.ttc'), ('msjh.ttc', 'msjhbd.ttc'), ('segoeui.ttf', 'segoeuib.ttf'),
+              ('LeelawUI.ttf', 'LeelaUIb.ttf'), ('Nirmala.ttc', 'Nirmala.ttc'), ('seguisym.ttf', 'seguisym.ttf'), ('seguiemj.ttf', 'seguiemj.ttf')],
+    'darwin': [('AppleSDGothicNeo.ttc',) * 2, ('Hiragino Sans GB.ttc',) * 2, ('HelveticaNeue.ttc',) * 2, ('ThonburiUI.ttc',) * 2,
+               ('Supplemental/Arial Unicode.ttf',) * 2, ('Apple Symbols.ttf',) * 2],
+    'linux': [('NotoSansKR-Regular.ttf', 'NotoSansKR-Bold.ttf'), ('NanumGothic.ttf', 'NanumGothicBold.ttf'), ('NotoSans-Regular.ttf', 'NotoSans-Bold.ttf'),
+              ('NotoSansThai-Regular.ttf', 'NotoSansThai-Bold.ttf'), ('DejaVuSans.ttf', 'DejaVuSans-Bold.ttf'),
+              ('NotoSansSymbols2-Regular.ttf',) * 2, ('NotoEmoji-Regular.ttf',) * 2],
+}
+
+
+def other_fonts(workspace=None):
+    """[(regular, bold)] to fall back on: everything in <workspace>/fonts, then what this system has."""
+    found = []
+    if workspace and (Path(workspace) / 'fonts').is_dir():
+        found += [(f, f) for f in sorted((Path(workspace) / 'fonts').iterdir()) if f.suffix.lower() in ('.ttf', '.ttc', '.otf')]
+    if not os.environ.get('COVERBEAT_NO_SYSTEM_FONTS'):
+        key = 'win32' if sys.platform == 'win32' else 'darwin' if sys.platform == 'darwin' else 'linux'
+        pairs = [(Path(a), Path(b)) for a, b in FONT_CANDIDATES[key]]
+        if key == 'linux':
+            installed = {f.name: f for f in Path('/usr/share/fonts').rglob('*') if f.suffix in ('.ttf', '.ttc', '.otf')}
+            pairs += [(installed.get(a, Path(a)), installed.get(b, Path(b))) for a, b in OTHER_FONTS[key]]
+        else:
+            folder = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'Fonts' if key == 'win32' else Path('/System/Library/Fonts')
+            pairs += [(folder / a, folder / b) for a, b in OTHER_FONTS[key]]
+        found += [(a, b if b.is_file() else a) for a, b in pairs if a.is_file()]
+    return [(str(a), str(b)) for a, b in found]
 
 
 FONT_HELP = ('No font that can render Chinese was found. Download a free font such as Noto Sans CJK SC or '

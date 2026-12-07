@@ -8,15 +8,20 @@ The thresholds come from 16 songs whose timing had been settled by people: in go
 """
 import re
 import statistics
+import unicodedata
 
 CJK = re.compile(r'[぀-ヿ㐀-䶿一-鿿가-힯]')
+THAI = re.compile('[\u0e00-\u0eff]')
+VOWELS = re.compile('[aeiouyæøœαεηιουω]+|[аеиоуыэюяє]')      # in Cyrillic every vowel is a syllable
 HUMAN = ('timed_by_hand', 'human_verified')      # a person settled these; they are not second-guessed
 FASTEST = .08                                    # seconds per syllable nobody sings faster than
 
 
 def syllables(text):
-    words = re.findall(r"[A-Za-zÀ-ɏ']+", CJK.sub(' ', text))
-    return len(CJK.findall(text)) + sum(max(1, len(re.findall(r'[aeiouyà-ÿ]+', w.lower()))) for w in words)
+    count = len(CJK.findall(text)) + len(THAI.findall(text)) // 2
+    words = re.findall(r"(?:[^\W\d_]|')+", THAI.sub(' ', CJK.sub(' ', text)))
+    plain = lambda w: ''.join(c for c in unicodedata.normalize('NFD', w.lower().replace('й', '')) if not unicodedata.combining(c))
+    return count + sum(max(1, len(VOWELS.findall(plain(w)))) for w in words)
 
 
 def slots(segments):
@@ -152,7 +157,11 @@ def explain(check, project_id, language='en', reference=None):
     if check['verdict'] == 'mostly_good':
         say = (f'歌词一共 {check["lines"]} 句，大部分时间没问题，只有{found}。看样片时留意一下。' if zh else
                f'Of {check["lines"]} lyric lines most are fine; {found}. Please watch for that in the preview.')
-        return {'say_to_person': say, 'do_next': f'say the sentence above, then: coverbeat sample {project_id}'}
+        more = ''
+        if missing:
+            say += '没找到的句子，需要的话我打开一个网页，你按一下空格就能补上。' if zh else ' If you want the missing ones shown, I can open a page where you tap them in.'
+            more = f' (they want the missing lines: coverbeat tap {project_id})'
+        return {'say_to_person': say, 'do_next': f'say the sentence above, then: coverbeat sample {project_id}{more}'}
     if check.get('imported'):
         say = (f'你给的歌词文件一共 {check["lines"]} 句，{found}。文件多半坏了，或者不是这一版的。有两个办法：① 换一份歌词文件；'
                f'② 我打开一个网页，这几句已经标好，你边听边按空格补一下，一两分钟就好。选哪个？' if zh else
@@ -162,8 +171,10 @@ def explain(check, project_id, language='en', reference=None):
                 'do_next': f'DO NOT render the full video and do not edit the times yourself. Say the sentence above and wait. They send a file: '
                            f'coverbeat import-timeline {project_id} <file>. Otherwise: coverbeat tap {project_id}'}
     if reference:                                # a file was tried already: only the page is left
-        say = (f'歌词一共 {check["lines"]} 句，对照发行版的歌词文件之后，{found}。我打开一个网页，这几句已经标好，你边听边按空格补一下，一两分钟就好，可以吗？' if zh else
-               f'Of {check["lines"]} lyric lines, even with the released lyrics at hand, {found}. I will open a page with those lines marked; you press space as they are sung, a minute or two. All right?')
+        fits = reference.get('used')
+        tried = ('对照发行版的歌词文件之后' if fits else '找来的歌词文件用不上') if zh else ('even with the released lyrics at hand' if fits else 'and the lyrics file did not help')
+        say = (f'歌词一共 {check["lines"]} 句，{tried}，{found}。我打开一个网页，这几句已经标好，你边听边按空格补一下，一两分钟就好，可以吗？' if zh else
+               f'Of {check["lines"]} lyric lines, {tried}, {found}. I will open a page with those lines marked; you press space as they are sung, a minute or two. All right?')
         return {'say_to_person': say, 'do_next': 'DO NOT render the full video and do not edit the times yourself. Say the sentence above and wait, '
                                                  f'then: coverbeat tap {project_id}'}
     say = (f'歌词一共 {check["lines"]} 句，自动识别之后，{found}。有两个办法：① 如果你能找到这首歌发行版（原版也行）的 LRC 歌词文件，发给我，我用它来校正；'

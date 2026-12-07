@@ -8,6 +8,7 @@ import json
 import re
 import statistics
 from pathlib import Path
+from ..config import edit_project
 from . import asr, match, quality
 
 MSG = {
@@ -224,10 +225,18 @@ def _tidy(segments, duration):
         seg['vocal_end'] = seg.get('vocal_end') or seg['end']
 
 
-def run(project_file, workspace, config, redo_asr=False, allow_download=False, allow_reorder=False, reference=None, log=print):
+def keep_hand_timing(target, replace=False):
+    if not replace and target.is_file() and json.loads(target.read_text(encoding='utf-8-sig')).get('status') in quality.HUMAN:
+        raise ValueError('not done: a person timed these lyrics by hand, and automatic timing would replace their work. To adjust a few lines: '
+                         'coverbeat tap. Only if the person says they want to give up their own times: add --replace-hand-timing')
+
+
+def run(project_file, workspace, config, redo_asr=False, allow_download=False, allow_reorder=False, reference=None, replace_hand_timing=False, log=print):
     pp = Path(project_file).resolve()
     project = json.loads(pp.read_text(encoding='utf-8-sig'))
     folder = pp.parent
+    target = folder / project['timeline']
+    keep_hand_timing(target, replace_hand_timing)
     audio = (folder / project['audio']).resolve()
     lines = read_lyrics((folder / project['lyrics_source']).resolve())
     language = project.get('language') or config.get('language', 'zh')
@@ -296,8 +305,10 @@ def run(project_file, workspace, config, redo_asr=False, allow_download=False, a
                 'unmatched_audio': [{k: v for k, v in e.items() if k != '_tokens'} for e in extra],
                 'reorder_suggestions': suggestions, 'asr_device': recogniser.device, 'method': f"stable-ts/faster-whisper {config['asr'].get('model')}: "
                                                     'sequence-matched windows + forced alignment'}
-    target = folder / project['timeline']
     target.parent.mkdir(parents=True, exist_ok=True)
+    keep_hand_timing(target, replace_hand_timing)      # they may have tapped while this was listening
+    if target.is_file() and json.loads(target.read_text(encoding='utf-8-sig')).get('segments'):
+        target.with_name('timeline.previous.json').write_bytes(target.read_bytes())
     target.write_text(json.dumps(timeline, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
     report = [f"# {project.get('title', '')} — {msg['title']}", '', msg['status'],
@@ -311,8 +322,8 @@ def run(project_file, workspace, config, redo_asr=False, allow_download=False, a
     report += [f"| {i} | {s['start']:.2f} | {s['end']:.2f} | {s['score']:.2f} | {s['text']} |" for i, s in enumerate(segments, 1)]
     review = folder / 'lyrics_review.md'
     review.write_text('\n'.join(report) + '\n', encoding='utf-8')
-    project['lyric_review'] = {'status': 'agent_checked_requires_human_review', 'issues': len(issues),
-                               'omitted': len(omitted), 'review_file': review.name}
-    pp.write_text(json.dumps(project, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    # This took minutes: the template or colours may have been changed meanwhile.
+    edit_project(pp, lambda p: p.update(lyric_review={'status': 'agent_checked_requires_human_review', 'issues': len(issues),
+                                                      'omitted': len(omitted), 'review_file': review.name}))
     log(f'{len(segments)} segments, {len(issues)} issues, {len(omitted)} omitted; self-check: {check["verdict"]} -> {review}')
     return timeline, issues

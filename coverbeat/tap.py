@@ -19,6 +19,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import numpy as np
+from .config import project_id
 from .engine.subtitles import lrc_text
 from .lyrics import quality
 from .timeline_io import finish, write
@@ -29,7 +30,9 @@ LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))    # never 
 
 def _project(project_file):
     project_file = Path(project_file)
-    return project_file.parent, json.loads(project_file.read_text(encoding='utf-8-sig'))
+    project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+    project['id'] = project_id(project_file, project)
+    return project_file.resolve().parent, project
 
 
 def _draft_file(folder):

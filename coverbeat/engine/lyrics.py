@@ -5,9 +5,10 @@ import math
 import re
 from collections import OrderedDict
 from dataclasses import dataclass
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
+from .text import Face, balanced_wrap, wrap
 
-FONTS = {'regular': None, 'bold': None}
+FONTS = {'regular': [], 'bold': []}      # the first has the characters, the others help out
 NOTE = '♪'   # ♪ is drawn as shapes: many CJK fonts (e.g. Microsoft YaHei) have no glyph for it
 LABELS = {'intro': NOTE, 'gap': NOTE, 'outro': NOTE}
 
@@ -26,44 +27,19 @@ def draw_note(draw, cx, cy, size, fill, shadow):
     shape(0, 0, fill)
 
 
-def configure_fonts(regular, bold=None):
-    FONTS['regular'], FONTS['bold'] = regular, bold or regular
+def configure_fonts(regular, bold=None, others=()):
+    FONTS['regular'] = [regular] + [r for r, _ in others]
+    FONTS['bold'] = [bold or regular] + [b for _, b in others]
     font.cache_clear()
+
 
 @functools.lru_cache(maxsize=64)
 def font(size, bold=False):
-    path = FONTS['bold'] if bold else FONTS['regular']
-    if not path:
+    paths = FONTS['bold'] if bold else FONTS['regular']
+    if not paths:
         raise RuntimeError('No CJK font configured; run "coverbeat doctor".')
-    return ImageFont.truetype(path, size)
+    return Face(paths, size)
 
-def wrap(text, face, width):
-    tokens = re.findall(r'[\u4e00-\u9fff]|[A-Za-z0-9*]+(?:[\x27’-][A-Za-z]+)*|[^\u4e00-\u9fffA-Za-z0-9*]', text)
-    lines, current = [], ''
-    for token in tokens:
-        if current and face.getlength(current + token) > width:
-            lines.append(current.strip())
-            current = token.lstrip()
-        else:
-            current += token
-    if current.strip():
-        lines.append(current.strip())
-    return lines
-
-def balanced_wrap(text, face, width):
-    lines = wrap(text, face, width)
-    if len(lines) <= 1:
-        return lines
-    # Find the narrowest width preserving the row count; avoids a tiny orphan row.
-    low, high = width / len(lines), width
-    for _ in range(14):
-        middle = (low + high) / 2
-        candidate = wrap(text, face, middle)
-        if len(candidate) > len(lines):
-            low = middle
-        else:
-            high = middle
-    return wrap(text, face, min(width, high + face.size * .15))
 
 @dataclass(frozen=True)
 class Card:
@@ -108,9 +84,8 @@ class Lyrics:
         label = self.project['title']
         if self.project.get('subtitle'):
             label += '  /  ' + self.project['subtitle']
-        draw.text((x, y), label,
-                  font=font(round(title['font_size'] * self.scale)), fill=primary + (255,),
-                  anchor='mm' if title['align'] == 'center' else 'lm',
+        face = font(round(title['font_size'] * self.scale))
+        face.draw(draw, (x, y), label, fill=primary + (255,), anchor='mm' if title['align'] == 'center' else 'lm',
                   stroke_width=max(1, round(2 * self.scale)), stroke_fill=(0, 0, 0, 140))
         return image
 
@@ -193,10 +168,10 @@ class Lyrics:
         for j, line in enumerate(lines):
             y = first_y + j * fontsize * 1.4
             if style.get('shadow', True):
-                draw.text((x, y + 4 * self.scale), line, font=font(fontsize, True), anchor=anchor,
-                          fill=(0, 0, 0, 170), stroke_width=max(1, round(5 * self.scale)), stroke_fill=(0, 0, 0, 80))
-            draw.text((x, y), line, font=font(fontsize, True), anchor=anchor,
-                      fill=fill, stroke_width=stroke_width, stroke_fill=stroke)
+                font(fontsize, True).draw(
+                    draw, (x, y + 4 * self.scale), line, anchor=anchor, fill=(0, 0, 0, 170),
+                    stroke_width=max(1, round(5 * self.scale)), stroke_fill=(0, 0, 0, 80))
+            font(fontsize, True).draw(draw, (x, y), line, anchor=anchor, fill=fill, stroke_width=stroke_width, stroke_fill=stroke)
         result = Card(key, image)
         self.cards[key] = result
         if len(self.cards) > 12:
@@ -227,8 +202,9 @@ class Lyrics:
             return placed
         top, bottom = y + ink[1] / image.height * h, y + ink[3] / image.height * h
         first, last = self.viewport[1] * self.size[1], (self.viewport[1] + self.viewport[3]) * self.size[1]
+        row = self.cfg['font_size'] * self.scale * h / image.height
         cut = max(0, first - top) + max(0, bottom - last)
-        return Placement(placed.key, placed.rect, 0, placed.focus) if cut > .15 * (bottom - top) else placed
+        return Placement(placed.key, placed.rect, 0, placed.focus) if cut > .06 * min(bottom - top, row) else placed
 
     def resting(self, key):
         cy = self.cfg['center'][1] * self.size[1]

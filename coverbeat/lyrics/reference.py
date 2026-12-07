@@ -55,6 +55,17 @@ def _predict(t, anchors, speed):
     return min(sides)[1], min(sides)[0]                      # a break was added or cut: hold on to the nearer side
 
 
+def _echo(by_line, pairs, reference):
+    """Are the times in the file this program's own guesses, handed back? Nobody else would guess the same gaps to a few hundredths."""
+    guessed = [(s['start'], reference[pairs[i]]['start']) for i, (s, w) in sorted(by_line.items()) if w and pairs[i] is not None]
+    same = [abs((b[0] - a[0]) - (b[1] - a[1])) < .03 for a, b in zip(guessed, guessed[1:])]
+    run = best = 0
+    for x in same:
+        run = run + 1 if x else 0
+        best = max(best, run)
+    return best >= 4
+
+
 def correct(segments, why, lines, omitted, reference):
     """Move doubtful segments, and add omitted lines, using reference rows of {'start', 'text'}.
 
@@ -73,6 +84,10 @@ def correct(segments, why, lines, omitted, reference):
               'matched': sum(p is not None for p in pairs), 'lines': len(lines)}
     if result['matched'] < .4 * len(lines):
         result['reason'] = 'the words in the file are too different from the lyric sheet: probably another song'
+        return result
+    if _echo(by_line, pairs, reference):
+        result['reason'] = ("the times in the file are this program's own guesses, not those of a released recording: a file found on the web or sent "
+                            'by the person is needed, never one that was written or filled in')
         return result
     if len(anchors) < 4:
         result['reason'] = 'too few trusted lines to tie the file to this recording'
@@ -95,6 +110,8 @@ def correct(segments, why, lines, omitted, reference):
             continue
         guess, distance = _predict(reference[pairs[i]]['start'], anchors, speed)
         if guess is None or distance > 30 or guess < 0:
+            if i not in by_line:
+                result.setdefault('too_far', []).append(i + 1)      # from any line that is known: the file may be half a minute off there
             continue
         length = max(1.0, min(8.0, .3 * max(1, len(tokens(lines[i])))))
         if i in by_line:

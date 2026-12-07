@@ -17,6 +17,10 @@ from coverbeat.engine.audio import analyze, file_hash  # noqa: E402
 from coverbeat.engine.events import detect  # noqa: E402
 from coverbeat.engine.gpu import fit_backdrop  # noqa: E402
 from coverbeat import tap  # noqa: E402
+from coverbeat.config import edit_project, project_id  # noqa: E402
+from coverbeat.engine.text import TOKEN, Face, undrawable, wrap  # noqa: E402
+from coverbeat.lyrics.pipeline import keep_hand_timing  # noqa: E402
+from coverbeat.platform import encoder_args, find_fonts, other_fonts  # noqa: E402
 from coverbeat.lyrics import asr, quality, reference  # noqa: E402
 from coverbeat.timeline_io import is_timed, read  # noqa: E402
 
@@ -177,6 +181,10 @@ def test_reference():
     assert not reference.correct(timing(*truth), [''] * 12, lines, [], [{'start': t, 'text': 'nothing alike'} for t in other])['used']
     jumble = [{'start': t, 'text': x} for t, x in zip((1, 2, 19, 20, 21, 50, 51, 80, 82, 83, 99, 100), lines)]
     assert not reference.correct(timing(*truth), [''] * 12, lines, [], jumble)['used']
+    guesses = timing(*truth)                                                 # its own guesses handed back as if they were a released file
+    handed = [{'start': s['start'] + 3.1, 'text': x} for s, x in zip(guesses, lines)]
+    result = reference.correct(guesses, [''] * 5 + ['guessed'] * 7, lines, [], handed)
+    assert not result['used'] and 'own guesses' in result['reason']
 
 
 def test_listening():
@@ -190,6 +198,7 @@ def test_listening():
     assert len(asr.clean_words(loop[:9], ['第一句', '哦哦哦哦哦'])) == 9
     assert asr.sheet_language(['Into the dust', "Idol's falling down"], 'zh') == 'en'
     assert asr.sheet_language(['我们俩', 'oh yeah'], 'zh') == 'zh' and asr.sheet_language(['你好吗'], 'en') == 'zh'
+    assert asr.sheet_language(['Я помню чудное мгновенье'], 'zh') == 'ru' and quality.syllables('Я помню чудное') == 6
 
 
 def test_install():
@@ -243,7 +252,57 @@ def test_share():
             os.environ.pop('COVERBEAT_HOME') if before is None else os.environ.update(COVERBEAT_HOME=before)
 
 
+class Ruler:
+    size = 10
+    getlength = staticmethod(len)
+
+
+def test_languages():
+    for text in ('Tu corazón está soñando mañana', 'Я помню чудное мгновенье', '사랑해 너를 정말 많이', "don't re-do it, baby!"):
+        for width in range(13, 30):
+            rows = wrap(text, Ruler, width)
+            assert ' '.join(rows) == text, rows                   # only ever broken at a space
+    for text in ('我主张制止不了，就放任。', '夜に駆ける、僕ら', 'a 我们 bc！def 你', 'été xx'):
+        assert ''.join(TOKEN.findall(text)) == text               # nothing is lost
+        assert not any(row[0] in '，。、！' for w in range(3, 9) for row in wrap(text, Ruler, w))
+    regular, bold = find_fonts()
+    if not regular or sys.platform != 'win32':
+        return
+    paths = [bold] + [b for _, b in other_fonts()]
+    assert undrawable(['中文 English 사랑해 corazón Любовь 日本語かな ♥ ❤️🔥 👩‍👩‍👧'], paths) == ([], [])
+    assert undrawable(['𒀀'], [bold])[0]                  # cuneiform: says so instead of drawing boxes
+    face = Face(paths, 40)
+    assert len(face.runs('中文 English')) == 1 and len(face.runs('我 사랑해')) == 2
+    assert face.getlength('我 사랑해') > face.getlength('我 ') + 60
+
+
+def test_projects():
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / 'projects' / 'copy'
+        folder.mkdir(parents=True)
+        path = folder / 'project.json'
+        path.write_text(json.dumps({'id': 'original', 'template': 'neon_pulse'}), encoding='utf-8')
+        assert project_id(path, {'id': 'original'}) == 'copy'      # advice must not point at the project it was copied from
+        edit_project(path, lambda p: p.update(template='popart'))
+        assert edit_project(path, lambda p: p.update(lyric_review={}))['template'] == 'popart'
+        assert [f.name for f in folder.iterdir()] == ['project.json']
+        timeline = folder / 'timeline.json'
+        keep_hand_timing(timeline)
+        for status, refused in (('imported_requires_review', False), ('timed_by_hand', True)):
+            timeline.write_text(json.dumps({'status': status, 'segments': []}), encoding='utf-8')
+            try:
+                keep_hand_timing(timeline)
+                assert not refused
+            except ValueError:
+                assert refused
+        keep_hand_timing(timeline, replace=True)
+    for name in ('h264_nvenc', 'libx264', 'h264_qsv', 'h264_amf', 'h264_videotoolbox'):
+        assert len({tuple(encoder_args(name, s)) for s in ('high', 'medium', 'small')}) == 3
+
+
 if __name__ == '__main__':
+    test_languages()
+    test_projects()
     test_install()
     test_share()
     test_timing_check()

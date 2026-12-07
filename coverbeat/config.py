@@ -8,7 +8,8 @@ CONFIG_NAME = 'coverbeat.json'
 DEFAULTS = {
     'schema_version': 1,
     'language': 'zh',                 # lyric language default: zh | en (other Whisper codes work for ASR)
-    'video': {'width': 1920, 'height': 1080, 'fps': 30, 'encoder': 'auto'},
+    'video': {'width': 1920, 'height': 1080, 'fps': 30, 'encoder': 'auto',
+              'quality': 'high'},        # high (about 150 MB a minute) | medium | small
     'fonts': {'regular': '', 'bold': ''},
     'asr': {
         'enabled': True,
@@ -52,6 +53,23 @@ def save(workspace, data):
     path = Path(workspace) / CONFIG_NAME
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return path
+
+
+def edit_project(path, change):
+    """Change a project.json: change(project) edits what is in the file *now*, so nothing another command wrote meanwhile is lost."""
+    path = Path(path)
+    project = json.loads(path.read_text(encoding='utf-8-sig'))
+    change(project)
+    part = path.with_name(f'{path.name}.{os.getpid()}')
+    part.write_text(json.dumps(project, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    part.replace(path)
+    return project
+
+
+def project_id(path, project):
+    """What commands call this project: the name of its folder, also when the folder was copied from another project."""
+    folder = Path(path).resolve().parent
+    return folder.name if folder.parent.name == 'projects' else project.get('id') or folder.name
 
 
 def user_dir():

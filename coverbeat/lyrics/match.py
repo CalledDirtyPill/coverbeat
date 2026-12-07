@@ -7,7 +7,8 @@ Chinese is compared character by character (and by pinyin when `pypinyin` is ins
 import difflib
 import re
 
-TOKEN = re.compile(r"[぀-ヿ㐀-䶿一-鿿가-힯]|[a-z0-9À-ɏ']+")
+SINGLE = '぀-ヿ㐀-䶿一-鿿가-힯\u0e00-\u0eff'          # scripts compared character by character
+TOKEN = re.compile(rf"[{SINGLE}]|(?:(?![{SINGLE}])[^\W_]|['\u0300-\u036f])+")
 CJK = re.compile(r'[㐀-䶿一-鿿]')
 
 try:  # optional: homophone-aware matching for Chinese

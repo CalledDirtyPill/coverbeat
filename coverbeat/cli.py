@@ -1,11 +1,12 @@
 """coverbeat command line. Every command accepts --workspace (default: current folder) and most accept --json."""
 import argparse
+import glob
 import json
 import sys
 from pathlib import Path
 from . import config as cfg
 from . import pip_command, registry
-from .platform import ensure_ffmpeg
+from .platform import QUALITIES, ensure_ffmpeg
 
 
 OUT = {'path': None}
@@ -86,6 +87,7 @@ def main(argv=None):
     p.add_argument('--width', type=int)
     p.add_argument('--height', type=int)
     p.add_argument('--fps', type=int, choices=[24, 25, 30, 50, 60])
+    p.add_argument('--quality', choices=QUALITIES, help='file size of the videos: high (about 150 MB a minute), medium or small')
     p.add_argument('--encoder', help='auto | h264_nvenc | h264_videotoolbox | h264_qsv | h264_amf | libx264')
     p.add_argument('--font', help='regular CJK font file')
     p.add_argument('--font-bold', help='bold CJK font file')
@@ -101,6 +103,12 @@ def main(argv=None):
     p.add_argument('--json', action='store_true')
 
     p = sub.add_parser('templates', help='list templates')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('template', help='show or change the template of a project: coverbeat template my_song neon_marble')
+    p.add_argument('project')
+    p.add_argument('template', nargs='?', help='an id from "coverbeat templates"; leave out to see the current one')
+    p.add_argument('--set', dest='chosen', metavar='ID', help='the same')
     p.add_argument('--json', action='store_true')
 
     p = sub.add_parser('new', help='create a song project')
@@ -138,6 +146,7 @@ def main(argv=None):
     p.add_argument('--allow-download', action='store_true', help='the user agreed to download the speech model')
     p.add_argument('--allow-reorder', action='store_true',
                    help='place lines the sheet lists out of order where the audio sings them (after the user agreed)')
+    p.add_argument('--replace-hand-timing', action='store_true', help='the person agreed to give up the times they tapped by hand')
     p.add_argument('--json', action='store_true')
 
     for name, text in [('sample', 'render the preview clip and a contact sheet'), ('render', 'render the full song and verify it'),
@@ -149,6 +158,8 @@ def main(argv=None):
         p.add_argument('--overwrite', action='store_true')
         p.add_argument('--fps', type=int)
         p.add_argument('--draft', action='store_true', help='720p, faster')
+        if name != 'still':
+            p.add_argument('--quality', choices=QUALITIES, help='file size: high (about 150 MB a minute), medium or small')
         p.add_argument('--json', action='store_true')
         if name == 'render':
             p.add_argument('--timing-confirmed-by-person', action='store_true',
@@ -220,8 +231,8 @@ def main(argv=None):
     p.add_argument('--json', action='store_true')
 
     p = sub.add_parser('verify', help='check a rendered video against the project audio')
-    p.add_argument('video')
-    p.add_argument('--project', required=True)
+    p.add_argument('what', nargs='+', metavar='project [video]', help='the project, and the video if it is not the newest full one')
+    p.add_argument('--project', help=argparse.SUPPRESS)          # 0.3.0: verify <video> --project <project>
     p.add_argument('--sheet', help='write a contact sheet PNG here')
     p.add_argument('--offset', type=float, default=0.0, help='clip start in the song, for previews')
     p.add_argument('--json', action='store_true')
@@ -258,6 +269,7 @@ def main(argv=None):
         set_('video.width', args.width)
         set_('video.height', args.height)
         set_('video.fps', args.fps)
+        set_('video.quality', args.quality)
         set_('video.encoder', args.encoder)
         set_('fonts.regular', args.font)
         set_('fonts.bold', args.font_bold)
@@ -288,6 +300,8 @@ def main(argv=None):
         else:
             for r in rows:
                 print(f"{r['id']:<20} {r['name_en'] or r['name']:<20} [{', '.join(r['aspects'])}]  {r['description']}")
+    elif args.command == 'template':
+        _template(args, workspace, settings)
     elif args.command == 'new':
         from .project import create
         if args.aspect == '9:16':
@@ -303,9 +317,7 @@ def main(argv=None):
         path, inputs = create(workspace, settings, args.name, args.audio, args.cover, args.lyrics, args.template, args.language, args.title,
                               args.timeline)
         if args.aspect:
-            made = json.loads(path.read_text(encoding='utf-8'))
-            made['aspect'] = args.aspect
-            _save_project(path, made)
+            cfg.edit_project(path, lambda p: p.update(aspect=args.aspect))
         result = {'project': str(path), 'id': path.parent.name, 'inputs': inputs}
         if args.timeline:
             from .timeline_io import import_into
@@ -323,13 +335,13 @@ def main(argv=None):
         from .lyrics.pipeline import run
         project_file = _project_file(workspace, args.project)
         timeline, issues = run(project_file, workspace, settings, redo_asr=args.redo_asr, allow_download=args.allow_download,
-                               allow_reorder=args.allow_reorder, reference=args.reference)
+                               allow_reorder=args.allow_reorder, reference=args.reference, replace_hand_timing=args.replace_hand_timing)
         review = project_file.parent / 'lyrics_review.md'
         from .lyrics import quality
         check = timeline['timing_check']
         project = json.loads(project_file.read_text(encoding='utf-8-sig'))
         _print({'verdict': check['verdict'],
-                **quality.explain(check, project['id'], project.get('language') or settings.get('language', 'en'), timeline.get('reference')),
+                **quality.explain(check, cfg.project_id(project_file, project), project.get('language') or settings.get('language', 'en'), timeline.get('reference')),
                 **({'reference': timeline['reference']} if timeline.get('reference') else {}),
                 'doubtful': [{k: d[k] for k in ('line', 'start', 'text', 'why')} for d in check['doubtful']],
                 'segments': len(timeline['segments']), 'issues': len(issues),
@@ -354,11 +366,15 @@ def main(argv=None):
         check = quality.of_timeline(timeline) if timeline else None
         out = render(project_file, workspace, settings, start=getattr(args, 'start', None), duration=getattr(args, 'duration', None),
                      full=full, quality=look, fps=args.fps, output=args.output, overwrite=args.overwrite,
-                     template_override=args.template, timing_confirmed=getattr(args, 'timing_confirmed_by_person', False))
+                     template_override=args.template, timing_confirmed=getattr(args, 'timing_confirmed_by_person', False),
+                     file_size=args.quality)
         manifest = json.loads(out.with_name(out.stem + '_manifest.json').read_text(encoding='utf-8'))
         sheet = out.with_name(out.stem + '_sheet.jpg')
         report = main_check(out, project_file, sheet) if full else _sample_check(out, project_file, sheet, manifest)
         report['output'] = str(out)
+        report['size_mb'] = round(out.stat().st_size / 1e6, 1)
+        if full and report['size_mb'] > 300 and manifest['render']['file_size'] == 'high':
+            report['smaller_file'] = 'if this is too big to upload or send: render again with --quality medium (or small) and another --output'
         if full and report['ok']:
             from .share import question
             ask = question(manifest['template_config'], settings.get('language', 'en'))
@@ -367,7 +383,7 @@ def main(argv=None):
         if not full and check and check['verdict'] != 'good':
             project = json.loads(project_file.read_text(encoding='utf-8-sig'))
             report['lyric_timing'] = {'verdict': check['verdict'],
-                                      **quality.explain(check, project['id'], project.get('language') or settings.get('language', 'en'),
+                                      **quality.explain(check, cfg.project_id(project_file, project), project.get('language') or settings.get('language', 'en'),
                                                         timeline.get('reference'))}
         _print(report, args.json)
     elif args.command == 'gallery':
@@ -404,8 +420,7 @@ def main(argv=None):
             palette['chosen'] = args.preset not in ('from_cover', 'cover_multi')
         if args.colors or args.primary or args.secondary:
             palette['chosen'] = True
-        project['palette'] = palette
-        project_file.write_text(json.dumps(project, ensure_ascii=False, indent=2) + chr(10), encoding='utf-8')
+        cfg.edit_project(project_file, lambda p: p.update(palette=palette))
         _print({'palette': palette, 'next': 'coverbeat sample to see it'}, args.json)
     elif args.command == 'tune':
         _tune(args, workspace, settings)
@@ -449,14 +464,44 @@ def main(argv=None):
             raise SystemExit(1)
     elif args.command == 'verify':
         from .verify import check
-        project_file = _project_file(workspace, args.project)
+        videos = [w for w in args.what if Path(w).suffix.lower() in ('.mp4', '.mov', '.mkv', '.webm')]
+        names = ([args.project] if args.project else []) + [w for w in args.what if w not in videos]
+        if len(names) != 1 or len(videos) > 1:
+            raise ValueError('which project? coverbeat verify <project> [video]')
+        project_file = _project_file(workspace, names[0])
         project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+        if not videos:
+            folder = workspace / settings.get('output_dir', 'output')
+            made = sorted(folder.glob(glob.escape(cfg.project_id(project_file, project)) + '_*_full.mp4'), key=lambda f: f.stat().st_mtime)
+            if not made:
+                raise ValueError(f'no full video of {names[0]} in {folder}; say which: coverbeat verify {names[0]} <video>')
+            videos = [str(made[-1])]
+        if not Path(videos[0]).is_file():
+            raise ValueError(f'no such video: {videos[0]}')
         audio = (project_file.parent / project['audio']).resolve()
-        _print(check(args.video, audio, args.sheet, offset=args.offset), args.json)
+        _print(check(videos[0], audio, args.sheet, offset=args.offset), args.json)
 
 
 def _save_project(path, project):
-    path.write_text(json.dumps(project, ensure_ascii=False, indent=2) + chr(10), encoding='utf-8')
+    cfg.edit_project(path, lambda p: (p.clear(), p.update(project)))
+
+
+def _template(args, workspace, settings):
+    from .render import load_project
+    path = _project_file(workspace, args.project)
+    chosen = args.chosen or args.template
+    if not chosen:
+        _print({'template': json.loads(path.read_text(encoding='utf-8-sig'))['template'],
+                'choices': [t['id'] for t in registry.list_templates()]}, args.json)
+        return
+    if not any(t['id'] == chosen for t in registry.list_templates()):
+        raise ValueError(f'no template "{chosen}"; one of: ' + ', '.join(t['id'] for t in registry.list_templates()))
+    _, project, _, template = load_project(path, chosen, settings)      # refuses one this project cannot use, before anything is written
+    if project.get('lyrics_source') and not template['layout']['lyrics'].get('enabled', True):
+        raise ValueError(f'{chosen} shows no lyrics, and this song has some')
+    before = {}
+    cfg.edit_project(path, lambda p: before.update(was=p['template']) or p.update(template=chosen))
+    _print({'template': chosen, **before, 'next': 'coverbeat sample to see it'}, args.json)
 
 
 def _tune(args, workspace, settings):

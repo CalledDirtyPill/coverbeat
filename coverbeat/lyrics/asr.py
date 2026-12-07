@@ -294,11 +294,16 @@ def sheet_language(lines, language):
     text = ' '.join(lines)
     han, kana, hangul = (len(re.findall(p, text)) for p in (r'[㐀-䶿一-鿿]', r'[぀-ヿ]', r'[가-힯]'))
     latin = len(re.findall(r'[A-Za-zÀ-ɏ]{2,}', text))
-    total = max(1, han + kana + hangul + latin)
+    cyrillic, thai = len(re.findall(r'[Ѐ-ӿ]{2,}', text)), len(re.findall(r'[\u0e00-\u0e7f]{2,}', text))
+    total = max(1, han + kana + hangul + latin + cyrillic + thai)
     if hangul > .4 * total:
         return 'ko'
     if kana > .15 * total:
         return 'ja'
+    if cyrillic > .5 * total and language[:2] in ('zh', 'ja', 'ko', 'yu', 'en', 'th'):
+        return 'ru'
+    if thai > .5 * total:
+        return 'th'
     if han + kana + hangul < .15 * total:
         return 'en' if language[:2] in ('zh', 'ja', 'ko', 'yu') else language
     if han > .5 * total and language[:2] not in ('zh', 'ja', 'yu'):

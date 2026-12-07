@@ -5,6 +5,7 @@ import shutil
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from . import registry
+from .config import project_id
 from .platform import find_fonts
 from .render import frame_size, render
 
@@ -74,10 +75,16 @@ def _moment(project, folder, workspace=None):
     return audio, fallback
 
 
+def _load(project_file):
+    project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+    project['id'] = project_id(project_file, project)
+    return project
+
+
 def _temp_project(project_file, workspace, moment):
     """A throwaway copy whose timeline shows the first lyric lines around the chosen frame, if not timed yet."""
     src = Path(project_file)
-    project = json.loads(src.read_text(encoding='utf-8-sig'))
+    project = _load(src)
     folder = src.parent
     temp = Path(workspace) / 'cache' / 'gallery' / project['id']
     if temp.exists():
@@ -123,7 +130,7 @@ def _sheet(tiles, labels, out, columns=4, config=None, workspace=None):
 
 def templates_sheet(project_file, workspace, config, out=None, width=480, log=print):
     project_file = Path(project_file)
-    project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+    project = _load(project_file)
     _, moment = _moment(project, project_file.parent, workspace)
     temp, temp_project = _temp_project(project_file, workspace, moment)
     tiles, labels = [], []
@@ -145,7 +152,7 @@ def templates_sheet(project_file, workspace, config, out=None, width=480, log=pr
 
 def palettes_sheet(project_file, workspace, config, template=None, out=None, width=480, log=print):
     project_file = Path(project_file)
-    project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+    project = _load(project_file)
     _, moment = _moment(project, project_file.parent, workspace)
     temp, temp_project = _temp_project(project_file, workspace, moment)
     template = template or project['template']
@@ -172,7 +179,7 @@ def knob_sheet(project_file, workspace, config, knob, template=None, values=(0.0
     if knob == 'waveform':
         values = [w for w in WAVEFORMS if w != 'none']
     project_file = Path(project_file)
-    project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+    project = _load(project_file)
     _, moment = _moment(project, project_file.parent, workspace)
     temp, _ = _temp_project(project_file, workspace, moment)
     tiles, labels = [], []

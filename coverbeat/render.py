@@ -9,12 +9,14 @@ import time as clock
 from pathlib import Path
 from PIL import Image
 from . import registry, tuning
+from .config import project_id
 from .engine.audio import analyze, features_at, file_hash, probe
 from .engine.lyrics import configure_fonts
 from .engine.subtitles import write_subtitles
-from .platform import FONT_HELP, encoder_args, find_fonts, pick_encoder
+from .engine.text import undrawable
+from .platform import FONT_HELP, QUALITIES, encoder_args, find_fonts, other_fonts, pick_encoder
 
-ENGINE_VERSION = '0.3.0'
+ENGINE_VERSION = '0.3.1'
 PACKAGE = Path(__file__).resolve().parent
 
 
@@ -117,6 +119,7 @@ def frame_size(project, config=None):
 def load_project(project_file, template_override=None, config=None):
     pp = Path(project_file).resolve()
     project = load_json(pp)
+    project['id'] = project_id(pp, project)
     for key in ['audio', 'cover', 'timeline']:
         project[key + '_path'] = str((pp.parent / project[key]).resolve())
     tp = registry.template_path(template_override or project['template'])
@@ -168,7 +171,7 @@ def effective_overrides(project, base):
 
 
 def render(project_file, workspace, config, start=None, duration=None, full=False, still=False, quality='final',
-           fps=None, output=None, overwrite=False, template_override=None, timing_confirmed=False, log=print):
+           fps=None, output=None, overwrite=False, template_override=None, timing_confirmed=False, file_size=None, log=print):
     pp, project, tp, template = load_project(project_file, template_override, config)
     if not Path(project['timeline_path']).is_file():
         raise ValueError(f'the lyrics of {project["id"]} have no times yet. Either: coverbeat import-timeline (an .lrc or .srt file), '
@@ -192,7 +195,18 @@ def render(project_file, workspace, config, start=None, duration=None, full=Fals
     if not regular and timeline['segments']:
         raise RuntimeError(FONT_HELP)
     if regular:
-        configure_fonts(regular, bold)
+        others = other_fonts(workspace)
+        configure_fonts(regular, bold, others)
+        shown = [s['text'] for s in timeline['segments']] if template['layout']['lyrics'].get('enabled', True) else []
+        if template['layout']['title'].get('enabled', True):
+            shown += [project.get('title', ''), project.get('subtitle', '')]
+        letters, symbols = undrawable(shown, [bold] + [b for _, b in others])
+        if letters:
+            raise ValueError(f'this computer has no font for these characters in the lyrics or title: {"".join(letters[:30])} . Ask the person to download a '
+                             f'free Noto font for that language (fonts.google.com/noto) into {Path(workspace) / "fonts"}, then try again. '
+                             'Arabic, Hebrew and Indian scripts cannot be shown properly yet, even with a font.')
+        if symbols:
+            log(f'left out, no font has them: {" ".join(symbols)}')
     cache = Path(workspace) / 'cache'
     project['cache_dir'] = str(cache / 'audio')
     video = config['video']
@@ -242,6 +256,9 @@ def render(project_file, workspace, config, start=None, duration=None, full=Fals
         renderer.fluid.step(t, features_at(data, t, fps), section_intensity(project, t))
     warmup = clock.perf_counter() - began
     encoder_name = pick_encoder(video.get('encoder', 'auto'))
+    file_size = file_size or video.get('quality', 'high')
+    if file_size not in QUALITIES:
+        raise ValueError(f'quality must be one of {", ".join(QUALITIES)}')
     encoder = log_file = None
     if not still:
         log_file = log_path.open('wb')
@@ -250,7 +267,7 @@ def render(project_file, workspace, config, start=None, duration=None, full=Fals
                    '-ss', str(start), '-i', project['audio_path'], '-map', '0:v:0', '-map', '1:a:0',
                    '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p,'
                           'setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
-                   '-t', str(actual_duration), *encoder_args(encoder_name), '-pix_fmt', 'yuv420p',
+                   '-t', str(actual_duration), *encoder_args(encoder_name, file_size), '-pix_fmt', 'yuv420p',
                    '-colorspace', 'bt709', '-color_trc', 'bt709', '-color_primaries', 'bt709', '-color_range', 'tv',
                    '-c:a', 'aac', '-b:a', '320k', '-ar', '48000', '-movflags', '+faststart', str(temp)]
         encoder = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log_file)
@@ -293,7 +310,7 @@ def render(project_file, workspace, config, start=None, duration=None, full=Fals
                 'inputs': {str(p): fingerprints[str(p)] for p in input_paths},
                 'lyric_review_status': project.get('lyric_review', {}).get('status', timeline.get('status', 'unspecified')),
                 'render': {'start': start, 'duration': actual_duration, 'frames': frame_count, 'fps': fps, 'size': size,
-                           'quality': quality, 'gpu': renderer.gpu, 'encoder': None if still else encoder_name,
+                           'quality': quality, 'gpu': renderer.gpu, 'encoder': None if still else encoder_name, 'file_size': file_size,
                            'warmup_seconds': round(warmup, 2), 'render_seconds': round(clock.perf_counter() - render_began, 2)},
                 'output': str(output)}
     if not still:

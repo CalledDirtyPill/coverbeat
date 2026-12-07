@@ -77,13 +77,14 @@ coverbeat tap "My_Song"               # time the lyrics: press space at each lin
 # coverbeat lyrics "My_Song"          # or automatically, if coverbeat[all] is installed; then read projects/My_Song/lyrics_review.md
 # coverbeat shift "My_Song" -0.3      # all lyrics 0.3 s earlier
 coverbeat gallery "My_Song"           # every template on your cover and song, one labelled picture
+coverbeat template "My_Song" neon_marble               # change the template
 coverbeat colors "My_Song" --preview  # every colour preset; apply with --preset ice / --primary "#33ccff"
 coverbeat tune "My_Song" shake=0.4 fluid_amount=1.5   # weaker shake, more ink; run without changes to list every knob
 coverbeat tune "My_Song" waveform=bars                # neon templates: silk (default), bars, liquid, line or none
 coverbeat background "My_Song" photo.jpg              # your own picture behind the neon templates
 coverbeat sample "My_Song"            # 10 s preview around the first drop + contact sheet
 coverbeat render "My_Song" --aspect 9:16              # vertical, for Douyin / TikTok / Shorts (neon templates)
-coverbeat render "My_Song"            # full video, .srt, .lrc, verified against the source audio
+coverbeat render "My_Song"            # full video, .srt, .lrc, verified against the source audio; smaller file: --quality medium
 ```
 
 ## Test · 测试
