@@ -3,7 +3,7 @@
 **One cover image + one song + a lyric sheet → a beat-reactive lyric music video.**
 用一张封面、一首歌和一份歌词，生成随节奏变化的歌词播放器视频。
 
-![Neon Pulse](docs/media/neon_pulse.webp)
+![Neon Pulse](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/neon_pulse.webp)
 
 coverbeat detects kicks, build-ups, drops and vocal accents in the audio and lets them drive GPU visual templates —
 fluids that burst on every kick, a mosaic cover that blows apart at the drop, a festival stage, a quiet halo. Lyrics are
@@ -17,8 +17,8 @@ coverbeat 会从音频里检测底鼓、蓄力、drop 和人声重音，用它�
 
 | | |
 |---|---|
-| ![](docs/media/cover_shatter.webp) `cover_shatter` 封面碎裂 | ![](docs/media/festival_drop.webp) `festival_drop` 音乐节舞台 |
-| ![](docs/media/neon_marble.webp) `neon_marble` 霓虹流彩 | ![](docs/media/popart.webp) `popart` 波普漫画 |
+| ![](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/cover_shatter.webp) `cover_shatter` 封面碎裂 | ![](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/festival_drop.webp) `festival_drop` 音乐节舞台 |
+| ![](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/neon_marble.webp) `neon_marble` 霓虹流彩 | ![](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/popart.webp) `popart` 波普漫画 |
 
 | id | |
 |---|---|
@@ -39,28 +39,28 @@ Colours, strength of every effect, lyric size, background picture, waveform (thr
 颜色、各种效果的强弱、歌词大小、背景图、底部波形、横竖屏（竖屏限霓虹系列）都可以改。
 
 Make your own: `coverbeat template-copy neon_pulse my_look`, then edit `<workspace>/templates/my_look.json` —
-see `skill/coverbeat/references/extending.md`. Made a nice one? `coverbeat share my_look` offers it to everybody ([contributing](CONTRIBUTING.md)).
-做出了好看的模板，可以用 `coverbeat share` 分享给所有人，说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+see `skill/coverbeat/references/extending.md`. Made a nice one? `coverbeat share my_look` offers it to everybody ([contributing](https://github.com/CalledDirtyPill/coverbeat/blob/main/CONTRIBUTING.md)).
+做出了好看的模板，可以用 `coverbeat share` 分享给所有人，说明见 [CONTRIBUTING.md](https://github.com/CalledDirtyPill/coverbeat/blob/main/CONTRIBUTING.md)。
 
 ## Install · 安装
 
 **With an agent · 让 Agent 来装**（Claude Code、Codex 等）。Send it this · 把这句话发给它：
 
-> 帮我安装 coverbeat：先 `pip install https://github.com/CalledDirtyPill/coverbeat/archive/refs/heads/main.zip`，再运行 `coverbeat skill`，然后按它给出的 SKILL.md 带我做一个音乐视频。
+> 帮我安装 coverbeat：先 `pip install coverbeat`，再运行 `coverbeat skill`，然后按它给出的 SKILL.md 带我做一个音乐视频。
 
 **By hand · 自己装**
 
 ```bash
-pip install https://github.com/CalledDirtyPill/coverbeat/archive/refs/heads/main.zip
+pip install coverbeat
 coverbeat skill        # for agents; skip it if you use none · 给 Agent 用，不用 Agent 可跳过
 coverbeat selftest     # about 20 s: can this computer make videos? · 约 20 秒，测试这台电脑能不能用
 ```
 
 Needs Python 3.9+ and an OpenGL 3.3 graphics card; ffmpeg comes along, git is not needed. In mainland China add
-`-i https://pypi.tuna.tsinghua.edu.cn/simple`. For automatic lyric recognition install `"coverbeat[all] @ <the same address>"` instead (1–3 GB, plus a
+`-i https://pypi.tuna.tsinghua.edu.cn/simple`. For automatic lyric recognition install `"coverbeat[all]"` instead (1–3 GB, plus a
 0.5–3 GB Whisper model, downloaded only with your consent). Details: `skill/coverbeat/references/setup.md`.
 
-需要 Python 3.9+ 和支持 OpenGL 3.3 的显卡；ffmpeg 会自动带上，不需要 git。国内安装请在后面加 `-i https://pypi.tuna.tsinghua.edu.cn/simple`；连不上 GitHub 时，用浏览器下载上面的 zip，再 `pip install` 这个文件。想让歌词全自动定时，改装 `"coverbeat[all] @ <同一个地址>"`（1–3 GB，另需 0.5–3 GB 的识别模型，只有在你同意后才会下载）。
+需要 Python 3.9+ 和支持 OpenGL 3.3 的显卡；ffmpeg 会自动带上，不需要 git。国内安装请在后面加 `-i https://pypi.tuna.tsinghua.edu.cn/simple`，如果提示找不到这个包，是镜像还没同步，去掉这段再试。想让歌词全自动定时，改装 `"coverbeat[all]"`（1–3 GB，另需 0.5–3 GB 的识别模型，只有在你同意后才会下载）。
 
 > **Tested only on Windows with an NVIDIA graphics card.** macOS, Linux, AMD / Intel and integrated graphics may work, but have not been tried.
 >
@@ -93,7 +93,7 @@ coverbeat selftest                    # synthetic song; every template renders; 
 ```
 
 Agent walkthrough scenarios (first run, existing model, refusals, mismatched lyrics, custom templates…): see
-[TESTING.md](TESTING.md). 用另一个 Agent 实测的步骤和场景清单见 [TESTING.md](TESTING.md)。
+[TESTING.md](https://github.com/CalledDirtyPill/coverbeat/blob/main/TESTING.md). 用另一个 Agent 实测的步骤和场景清单见 [TESTING.md](https://github.com/CalledDirtyPill/coverbeat/blob/main/TESTING.md)。
 
 ## Before you publish a video · 发布视频前
 
@@ -103,5 +103,5 @@ Agent walkthrough scenarios (first run, existing model, refusals, mismatched lyr
 
 ## License
 
-[Apache License 2.0](LICENSE). Fonts and speech models are not included; they keep their own licenses (Noto/Source Han Sans: SIL OFL;
+[Apache License 2.0](https://github.com/CalledDirtyPill/coverbeat/blob/main/LICENSE). Fonts and speech models are not included; they keep their own licenses (Noto/Source Han Sans: SIL OFL;
 Whisper models: MIT).

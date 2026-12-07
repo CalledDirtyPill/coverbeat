@@ -27,16 +27,16 @@ package may be installed while its launcher is off PATH, e.g. `~/.local/bin` aft
 Not installed → ask before installing, then (no git and no separate ffmpeg needed; about 100 MB to download):
 
 ```bash
-pip install https://github.com/CalledDirtyPill/coverbeat/archive/refs/heads/main.zip
+pip install coverbeat
 coverbeat skill      # puts this skill where the agents on this computer find it; skip if you are reading it from there already
 ```
 
 - **Mainland China**: always add a domestic index: `pip install ... -i https://pypi.tuna.tsinghua.edu.cn/simple`
   (uv: `--default-index https://pypi.tuna.tsinghua.edu.cn/simple`). If any install shows no progress for ~3 minutes,
-  stop it: a silent hang is a network problem, not slowness. If it is GitHub that hangs, ask the person to download that zip in their
-  browser and `pip install` the file.
+  stop it: a silent hang is a network problem, not slowness. "No matching distribution found
+  for coverbeat" means that the mirror does not have it yet: run the same command without the index.
 - **Already has a Python with stable-ts / faster-whisper / torch** (ask; many Whisper users do): install into that
-  environment without touching it: `pip install --no-deps https://github.com/CalledDirtyPill/coverbeat/archive/refs/heads/main.zip`, then `pip install pypinyin` for Chinese.
+  environment without touching it: `pip install --no-deps coverbeat`, then `pip install pypinyin` for Chinese.
   `doctor` then lists anything still missing. This avoids re-downloading PyTorch (1–3 GB).
 - The speech-recognition extra (`coverbeat[all]`, 1–3 GB) comes later, and only if the person chooses automatic timing (section 3, step 4).
 - Use plain `pip install`; do not add `--no-build-isolation`.

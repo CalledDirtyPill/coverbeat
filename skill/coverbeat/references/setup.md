@@ -8,17 +8,16 @@ installers yourself.
 > Tested only on Windows with an NVIDIA graphics card. macOS, Linux, AMD / Intel and integrated graphics should work, but nobody has tried
 > yet: run `coverbeat selftest`, and tell the person plainly when theirs is one of those.
 
-coverbeat is not on PyPI: install it from the address below, which needs no git. If GitHub does not answer, download that zip in a browser and
-`pip install <the file>`. Updating is the same command with `--force-reinstall --no-deps`, then `coverbeat skill`.
+Updating: `pip install -U coverbeat`, then `coverbeat skill`. If a mirror does not have the newest version yet, leave the mirror out.
 
 Python 3.9+. A virtual environment is recommended: `python -m venv .venv`.
 
 | Situation | Command |
 |---|---|
-| **Fresh** (recommended) | `pip install https://github.com/CalledDirtyPill/coverbeat/archive/refs/heads/main.zip`: everything except automatic recognition; lyrics come from an .lrc/.srt file or by tapping along |
-| Fresh, with automatic lyric recognition | `pip install "coverbeat[all] @ https://github.com/CalledDirtyPill/coverbeat/archive/refs/heads/main.zip"` (pulls in PyTorch through stable-ts, 1–3 GB) |
+| **Fresh** (recommended) | `pip install coverbeat`: everything except automatic recognition; lyrics come from an .lrc/.srt file or by tapping along |
+| Fresh, with automatic lyric recognition | `pip install "coverbeat[all]"` (pulls in PyTorch through stable-ts, 1–3 GB) |
 | From a checkout | `pip install -e ".[all]"` |
-| **Reuse an existing environment** that already has Whisper tools | `pip install --no-deps https://github.com/CalledDirtyPill/coverbeat/archive/refs/heads/main.zip`, then add only what `doctor` reports missing (often just `pip install pypinyin`) |
+| **Reuse an existing environment** that already has Whisper tools | `pip install --no-deps coverbeat`, then add only what `doctor` reports missing (often just `pip install pypinyin`) |
 
 Minimum versions, so an existing environment can be judged without reinstalling:
 
@@ -96,7 +95,7 @@ Only for timing lyrics automatically. Not needed with an .lrc/.srt file or `cove
   size (large-v3 ~3 GB with an NVIDIA GPU; small ~0.5 GB on CPU; base it on `asr.cuda_devices`), and with their consent
   pass `--allow-download` to the first `coverbeat lyrics` run (with `--mirror cn` it downloads from hf-mirror.com).
 
-`pip install "coverbeat[asr] @ https://github.com/CalledDirtyPill/coverbeat/archive/refs/heads/main.zip"` installs stable-ts and faster-whisper (stable-ts pulls in PyTorch, a large download).
+`pip install "coverbeat[asr]"` installs stable-ts and faster-whisper (stable-ts pulls in PyTorch, a large download).
 
 - Model: `asr.model` = `large-v3` (best; ~3 GB; wants an NVIDIA GPU), `medium` (~1.5 GB), `small` (~0.5 GB; fine on CPU).
   Downloads go to `asr.download_root` (default `<workspace>/models`) and only happen with `--allow-download` or
