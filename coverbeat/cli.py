@@ -159,7 +159,11 @@ def main(argv=None):
     p.add_argument('--brightness', type=float, help='0-1, default 0.35')
     p.add_argument('--blur', type=float, help='0-1, default 0')
     p.add_argument('--shade', type=float, help='0-1, how much to darken it under the lyrics, default 0.5')
-    p.add_argument('--position', type=float, nargs=2, metavar=('X', 'Y'), help='which part stays when it is cropped to fit: 0 0 = top left, 0.5 0.5 = middle')
+    p.add_argument('--fit', choices=['crop', 'whole'],
+                   help='crop (default) fills the frame and cuts off what does not fit; whole shows all of the picture, with a dimmed enlargement of it around')
+    p.add_argument('--edge', type=float, help='0-1, brightness of that surround next to the picture, default 0.45')
+    p.add_argument('--position', type=float, nargs=2, metavar=('X', 'Y'),
+                   help='crop: which part stays; whole: where the picture sits. 0 0 = top left, 0.5 0.5 = middle')
     p.add_argument('--clear', action='store_true', help="back to the template's own background")
     p.add_argument('--json', action='store_true')
 
@@ -419,7 +423,7 @@ BACKDROP_RENDERERS = ('classic', 'pulse', 'shatter', 'marble')
 
 
 def _background(args, workspace, settings):
-    from PIL import Image
+    from PIL import Image, ImageOps
     from .project import _rel
     from .render import load_project
     path = _project_file(workspace, args.project)
@@ -432,7 +436,7 @@ def _background(args, workspace, settings):
             with Image.open(args.image) as image:
                 image.verify()
             background['image'] = _rel(args.image, path.parent)
-        for key, value in (('brightness', args.brightness), ('blur', args.blur), ('lyric_shade', args.shade)):
+        for key, value in (('brightness', args.brightness), ('blur', args.blur), ('lyric_shade', args.shade), ('edge', args.edge)):
             if value is not None:
                 if not 0 <= value <= 1:
                     raise ValueError(f'{key} must be between 0 and 1')
@@ -441,10 +445,22 @@ def _background(args, workspace, settings):
             if not all(0 <= v <= 1 for v in args.position):
                 raise ValueError('position must be two numbers between 0 and 1')
             background['position'] = args.position
+        if args.fit:
+            background['fit'] = args.fit
         project['background'] = background
     _save_project(path, project)
-    _, _, tp, template = load_project(path, config=settings)
+    _, loaded, tp, template = load_project(path, config=settings)
     result = {'background': project.get('background'), 'next': 'coverbeat sample to see it'}
+    renderer, fit = registry.renderer_name(template), (project.get('background') or {}).get('fit', 'crop')
+    if loaded.get('background_path') and renderer != 'marble' and fit == 'crop':
+        with Image.open(loaded['background_path']) as image:
+            width, height = ImageOps.exif_transpose(image).size
+        ratio = width / height / (loaded['frame'][0] / loaded['frame'][1])
+        lost = 1 - min(ratio, 1 / ratio)
+        if lost > .1:
+            result['cropped'] = f'{lost:.0%} of the picture is cut off to fill the frame; --fit whole shows all of it'
+    elif fit == 'whole' and renderer == 'marble':
+        result['note'] = 'in this template the picture becomes liquid paint, so --fit makes no difference here'
     if registry.renderer_name(template) not in BACKDROP_RENDERERS:
         result['warning'] = (f'{tp.stem} draws its whole background itself, so the image will not show there; it does in: '
                              + ', '.join(t['id'] for t in registry.list_templates() if t['renderer'] in BACKDROP_RENDERERS))

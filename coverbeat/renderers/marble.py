@@ -40,6 +40,7 @@ class MarbleFluid(PulseFluid):
 
 class MarbleRenderer(PulseRenderer):
     FLUID, SCENE = MarbleFluid, 'marble_scene.frag'
+    BACKDROP = {'fit': 'crop'}       # a picture here is paint: its dim borders would only make dark paint
 
     def __init__(self, project, template, segments, size, fps, quality):
         super().__init__(project, template, segments, size, fps, quality)

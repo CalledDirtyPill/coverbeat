@@ -14,7 +14,7 @@ from .engine.lyrics import configure_fonts
 from .engine.subtitles import write_subtitles
 from .platform import FONT_HELP, encoder_args, find_fonts, pick_encoder
 
-ENGINE_VERSION = '0.2.0'
+ENGINE_VERSION = '0.2.1'
 PACKAGE = Path(__file__).resolve().parent
 
 

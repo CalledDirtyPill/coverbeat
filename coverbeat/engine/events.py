@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import median_filter, uniform_filter1d
 from scipy.signal import butter, find_peaks, sosfiltfilt
+from .audio import windows
 
 EVENTS_VERSION = 3
 SR = 16000
@@ -48,8 +49,7 @@ def detect(path, fps, cache_dir, file_hash):
     count = int(math.ceil(total * fps)) + 1
     win = 1024
     centers = (np.arange(count) * SR / fps).astype(np.int64)
-    padded = np.pad(samples, (win // 2, win))
-    frames = np.stack([padded[c:c + win] for c in centers])
+    frames = windows(samples, centers, win)
     power = np.abs(np.fft.rfft(frames * np.hanning(win), axis=1)).astype(np.float32)
     freqs = np.fft.rfftfreq(win, 1 / SR)
 
@@ -58,7 +58,8 @@ def detect(path, fps, cache_dir, file_hash):
     envelope = uniform_filter1d(low, size=max(3, int(fps * .25)))
 
     kick_i, kick_s = _peaks(low, fps, .22, .2, .12)
-    kick_i, kick_s = zip(*[(i, s) for i, s in zip(kick_i, kick_s) if envelope[i] > .22]) if len(kick_i) else ((), ())
+    kicks = [(i, s) for i, s in zip(kick_i, kick_s) if envelope[i] > .22]
+    kick_i, kick_s = zip(*kicks) if kicks else ((), ())
 
     # Drops: the first kick after a bass-poor passage that then sustains a kick pattern.
     # The bass-poor passage before it is the build-up.

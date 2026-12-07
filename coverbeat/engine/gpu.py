@@ -26,6 +26,33 @@ class Pair:
     def swap(self):
         self.read, self.write = self.write, self.read
 
+BACKDROP_FITS = ['crop', 'whole']       # project "background": {"fit": ...}
+
+
+def fit_backdrop(image, size, cfg):
+    """A picture of the user's own, fitted to the frame: cropped to fill it, or whole with its own dimmed enlargement around."""
+    x, y = cfg.get('position', [.5, .5])
+    fit = cfg.get('fit', 'crop')
+    if fit not in BACKDROP_FITS:
+        raise ValueError(f'background.fit must be one of {", ".join(BACKDROP_FITS)}, not {fit!r}')
+    ratio = image.width / image.height / (size[0] / size[1])
+    if fit == 'crop' or .97 < ratio < 1.03:
+        return ImageOps.fit(image, size, Image.LANCZOS, centering=(x, y))
+    unit = min(size) / 1080
+    fill = ImageOps.fit(image, size, Image.LANCZOS, centering=(.5, .5)).filter(ImageFilter.GaussianBlur(36 * unit))
+    fill = fill.point(lambda v: round(v * float(cfg.get('edge', .45))))
+    # The camera never shows the outer few per cent of the frame, so "whole" means within what it does show.
+    room = [round(n * .92) for n in size]
+    whole = ImageOps.contain(image, room, Image.LANCZOS)
+    at = [round((n - r) / 2 + (r - w) * k) for n, r, w, k in zip(size, room, whole.size, (x, y))]
+    box = (at[0], at[1], at[0] + whole.width, at[1] + whole.height)
+    shadow = Image.new('L', size, 0)
+    shadow.paste(150, box)
+    fill = Image.composite(Image.new('RGB', size), fill, shadow.filter(ImageFilter.GaussianBlur(22 * unit)))
+    fill.paste(whole, box)
+    return fill
+
+
 def shader_source(name):
     """A shader's text, with each  #include "other.glsl"  line replaced by that file."""
     return re.sub(r'^#include "([^"]+)"[ \t]*$', lambda m: shader_source(m.group(1)),
@@ -180,13 +207,14 @@ class Renderer:
         self.lyric_pass = Pass(self.ctx, 'rush_lyrics.frag' if self.is_rush else 'lyrics.frag')
         self.gpu = self.ctx.info['GL_RENDERER']
 
+    BACKDROP = {}               # background settings a renderer insists on
+
     def load_backdrop(self):
         """An image of the user's own behind everything, fitted to the frame. Without one, the template's own backdrop."""
         path, cfg = self.project.get('background_path'), self.project.get('background') or {}
         if path:
-            x, y = cfg.get('position', [.5, .5])
             with Image.open(path) as source:
-                image = ImageOps.fit(ImageOps.exif_transpose(source).convert('RGB'), self.size, Image.LANCZOS, centering=(x, y))
+                image = fit_backdrop(ImageOps.exif_transpose(source).convert('RGB'), self.size, dict(cfg, **self.BACKDROP))
             radius = cfg.get('blur', 0.0) * 60 * min(self.size) / 1080
             if radius > .3:
                 image = image.filter(ImageFilter.GaussianBlur(radius))

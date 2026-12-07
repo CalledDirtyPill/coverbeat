@@ -110,7 +110,7 @@ into `<workspace>/fonts/`, or give you a font path (`--font`, `--font-bold`).
 6. **Adjust if asked**, and when you send the preview say what can be adjusted: colours (step 3, two to eight of them), how
    strong the shake, fluid, glow and lyric size are, and a picture of their own as the background.
    - "less shaking", "more fluid", "bigger lyrics": `coverbeat tune <id> shake=0.4 fluid_amount=1.5` (1 = as designed, 0 = off).
-   - "change the background": `coverbeat background <id> <image>`.
+   - "change the background": `coverbeat background <id> <image>`; add `--fit whole` when none of the picture may be cut off.
    - "a different waveform" (neon templates): `coverbeat tune <id> waveform=silk`, `bars`, `liquid` or `none`.
    - anything finer: the [template guide](references/templates.md). Never edit the installed package for this. Preview again.
 7. **Full render**: `coverbeat render <id> --json --out render.json`. It never overwrites; pick a new `--output`

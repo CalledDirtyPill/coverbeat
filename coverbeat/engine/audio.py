@@ -22,6 +22,12 @@ def probe(path):
         'ffprobe', '-v', 'error', '-show_format', '-show_streams', '-of', 'json',
         str(path)], text=True, encoding='utf-8'))
 
+def windows(samples, centers, size):
+    """One analysis window around each centre. The last ones may reach past the end of the song: pad with silence."""
+    after = max(size, int(centers[-1]) + size - size // 2 - len(samples))
+    padded = np.pad(samples, (size // 2, after))
+    return np.stack([padded[c:c + size] for c in centers])
+
 def analyze(path, fps, cache_dir):
     fingerprint = file_hash(path)
     key = f'v{ANALYSIS_VERSION}_{fps}_{fingerprint[:24]}'
@@ -43,8 +49,7 @@ def analyze(path, fps, cache_dir):
     window_size = 2048
     count = int(math.ceil(total * fps)) + 1
     centers = (np.arange(count) * 16000 / fps).astype(np.int64)
-    padded = np.pad(samples, (window_size // 2, window_size))
-    frames = np.stack([padded[c:c + window_size] for c in centers])
+    frames = windows(samples, centers, window_size)
     powers = np.abs(np.fft.rfft(frames * np.hanning(window_size), axis=1)).astype(np.float32)
     frequencies = np.fft.rfftfreq(window_size, 1 / 16000)
     edges = np.geomspace(45, 7600, 73)

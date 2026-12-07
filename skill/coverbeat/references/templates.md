@@ -65,9 +65,14 @@ at a time, changing at each drop; `kick` changing with every beat; `all` everyth
 ## Background image
 
 `coverbeat background <id> <image>` puts any picture behind Neon Pulse, Neon Marble, Neon Impact, Cover Shatter, Camera Rush and the
-vortex templates instead of the enlarged cover (in Neon Marble the picture becomes the paint); the command warns if the current template cannot show it. It is cropped to
-fill the frame. `--brightness` (0–1, 0.35), `--blur` (0–1, 0), `--shade` (0–1, 0.5: darker under the lyrics),
-`--position X Y` (which part survives the crop), `--clear`. Busy picture or hard-to-read lyrics: more blur and shade.
+vortex templates instead of the enlarged cover (in Neon Marble the picture becomes the paint); the command warns if the current template cannot show it.
+
+- `--fit crop` (default) fills the frame and cuts off the rest; the result's `cropped` says how much. `--fit whole` shows all of the
+  picture in its own proportions, surrounded by a blurred, dimmed enlargement of itself (`--edge` 0–1, 0.45: how bright).
+  When `cropped` appears, or the picture has people or text near its edges, tell the person and offer `whole`.
+- `--position X Y`: which part survives the crop, or where the whole picture sits (`0.5 0.5` middle, `0 0.5` left).
+
+`--brightness` (0–1, 0.35), `--blur` (0–1, 0), `--shade` (0–1, 0.5: darker under the lyrics), `--clear`. Busy picture or hard-to-read lyrics: more blur and shade.
 
 ## Stronger or weaker: `coverbeat tune`
 
