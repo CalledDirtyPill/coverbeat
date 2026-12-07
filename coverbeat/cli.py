@@ -1,0 +1,485 @@
+"""coverbeat command line. Every command accepts --workspace (default: current folder) and most accept --json."""
+import argparse
+import json
+import sys
+from pathlib import Path
+from . import config as cfg
+from . import registry
+
+
+OUT = {'path': None}
+
+
+def _print(data, as_json):
+    if OUT['path']:   # UTF-8 file: readable even where the console mangles non-ASCII text
+        Path(OUT['path']).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+    if as_json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    elif isinstance(data, dict):
+        for key, value in data.items():
+            print(f'{key}: {value}')
+    else:
+        print(data)
+
+
+def _hoist_globals(argv):
+    """Accept --workspace, --out and --aspect anywhere on the line (agents often put them last)."""
+    front, rest, i = [], [], 0
+    while i < len(argv):
+        token = argv[i]
+        name = token.split('=', 1)[0]
+        if name in ('--workspace', '--out', '--aspect'):
+            if '=' in token:
+                front.append(token)
+            elif i + 1 < len(argv):
+                front += [token, argv[i + 1]]
+                i += 1
+        else:
+            rest.append(token)
+        i += 1
+    if rest[:1] == ['tune']:      # argparse wants all the name=value words together, right after the project
+        changes = [t for t in rest if '=' in t and not t.startswith('-')]
+        others = [t for t in rest if t not in changes]
+        rest = others[:2] + changes + others[2:]
+    return front + rest
+
+
+def _project_file(workspace, value):
+    path = Path(value)
+    if path.is_file():
+        return path.resolve()
+    candidate = Path(workspace) / 'projects' / value / 'project.json'
+    if candidate.is_file():
+        return candidate.resolve()
+    raise FileNotFoundError(f'No project "{value}" (looked for {candidate})')
+
+
+def main(argv=None):
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
+        sys.stderr.reconfigure(encoding='utf-8')
+    parser = argparse.ArgumentParser(prog='coverbeat', description='Music videos from one cover image, a song and its lyrics.')
+    parser.add_argument('--workspace', default='.', help='folder holding coverbeat.json, projects/, cache/, output/')
+    parser.add_argument('--out', help='also write the result as UTF-8 JSON to this file')
+    parser.add_argument('--aspect', choices=['16:9', '9:16'], help='landscape or vertical, for this command; with "new" the project keeps it')
+    sub = parser.add_subparsers(dest='command', required=True)
+
+    p = sub.add_parser('doctor', help='check dependencies, GPU, encoder, fonts and ASR; finds speech models already on disk')
+    p.add_argument('--search', action='append', default=[], help='extra folder to look for speech models (repeatable)')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('init', help='write coverbeat.json with the answers to the first-run questions')
+    p.add_argument('--language', help='default lyric language, e.g. zh or en')
+    p.add_argument('--width', type=int)
+    p.add_argument('--height', type=int)
+    p.add_argument('--fps', type=int, choices=[24, 25, 30, 50, 60])
+    p.add_argument('--encoder', help='auto | h264_nvenc | h264_videotoolbox | h264_qsv | h264_amf | libx264')
+    p.add_argument('--font', help='regular CJK font file')
+    p.add_argument('--font-bold', help='bold CJK font file')
+    p.add_argument('--asr', choices=['on', 'off'])
+    p.add_argument('--asr-model', help='large-v3 | medium | small | ...')
+    p.add_argument('--asr-device', choices=['auto', 'cuda', 'cpu'])
+    p.add_argument('--asr-model-path', help='use a faster-whisper model folder already on disk (from doctor found_models)')
+    p.add_argument('--mismatch-policy', choices=['ask', 'keep_user_text'])
+    p.add_argument('--gap-labels', choices=['on', 'off'], help='show a ♪ during the intro, instrumental breaks and outro')
+    p.add_argument('--default-template')
+    p.add_argument('--sample-first', choices=['on', 'off'])
+    p.add_argument('--mirror', choices=['none', 'cn'], help='cn: download models through hf-mirror.com (mainland China)')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('templates', help='list templates')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('new', help='create a song project')
+    p.add_argument('name')
+    p.add_argument('--audio', required=True)
+    p.add_argument('--cover', required=True)
+    p.add_argument('--lyrics', help='plain-text lyric sheet, one line per line; omit for an instrumental')
+    p.add_argument('--timeline', help='an existing timing (.json / .lrc / .srt) to use instead of speech recognition')
+    p.add_argument('--template')
+    p.add_argument('--language')
+    p.add_argument('--title')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('lyrics', help='time the lyric sheet against the song and write a review sheet')
+    p.add_argument('project')
+    p.add_argument('--redo-asr', action='store_true')
+    p.add_argument('--allow-download', action='store_true', help='the user agreed to download the speech model')
+    p.add_argument('--allow-reorder', action='store_true',
+                   help='place lines the sheet lists out of order where the audio sings them (after the user agreed)')
+    p.add_argument('--json', action='store_true')
+
+    for name, text in [('sample', 'render the preview clip and a contact sheet'), ('render', 'render the full song and verify it'),
+                       ('still', 'render one frame')]:
+        p = sub.add_parser(name, help=text)
+        p.add_argument('project')
+        p.add_argument('--template', help='try another template without editing the project')
+        p.add_argument('--output')
+        p.add_argument('--overwrite', action='store_true')
+        p.add_argument('--fps', type=int)
+        p.add_argument('--draft', action='store_true', help='720p, faster')
+        p.add_argument('--json', action='store_true')
+        if name == 'sample':
+            p.add_argument('--start', type=float)
+            p.add_argument('--duration', type=float)
+        if name == 'still':
+            p.add_argument('--at', type=float, required=True)
+
+    p = sub.add_parser('gallery', help='one labelled picture of every template on the cover and song of this project')
+    p.add_argument('project')
+    p.add_argument('--output')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('colors', help='show or change the project colours (presets or #hex), or picture every preset')
+    p.add_argument('project')
+    p.add_argument('--list', action='store_true', help='list the presets')
+    p.add_argument('--preset', help='a name from --list, e.g. ice, sunset, rainbow, cover_multi')
+    p.add_argument('--colors', help='two to eight colours at once: "#ff2a6d,#05d9e8,#ffd319,#9d4edd"')
+    p.add_argument('--mix', choices=['drop', 'kick', 'all'],
+                   help='neon fluids: drop = two colours, changing at each drop; kick = changing with every beat; all = every colour at once')
+    p.add_argument('--primary', help='#rrggbb')
+    p.add_argument('--secondary', help='#rrggbb')
+    p.add_argument('--background', help='#rrggbb (keep it very dark)')
+    p.add_argument('--preview', action='store_true', help='render one labelled picture of every preset with the project template')
+    p.add_argument('--template', help='template for --preview (default: the project template)')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('tune', help='make shake, fluid, glow, lyric size... stronger or weaker for one project')
+    p.add_argument('project')
+    p.add_argument('changes', nargs='*', help='shake=0.5 fluid_force=1.5 (1 = as designed, 0 = off), or an exact setting: pulse.kick_burst=40')
+    p.add_argument('--all', action='store_true', help='also list every exact setting of the template')
+    p.add_argument('--reset', action='store_true', help='put every knob back to 1 (exact settings stay)')
+    p.add_argument('--preview', metavar='KNOB', help='one picture with this knob at 0, 0.5, 1 and 2')
+    p.add_argument('--template', help='look at another template than the project uses')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('background', help='put an image behind the neon, vortex, camera-rush and shatter templates')
+    p.add_argument('project')
+    p.add_argument('image', nargs='?', help='any picture; leave out to adjust the current one (or the cover)')
+    p.add_argument('--brightness', type=float, help='0-1, default 0.35')
+    p.add_argument('--blur', type=float, help='0-1, default 0')
+    p.add_argument('--shade', type=float, help='0-1, how much to darken it under the lyrics, default 0.5')
+    p.add_argument('--position', type=float, nargs=2, metavar=('X', 'Y'), help='which part stays when it is cropped to fit: 0 0 = top left, 0.5 0.5 = middle')
+    p.add_argument('--clear', action='store_true', help="back to the template's own background")
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('template-copy', help='copy a template into <workspace>/templates/ under a new id to customise it')
+    p.add_argument('source')
+    p.add_argument('new_id')
+    p.add_argument('--name', help='display name')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('import-timeline', help='use an existing timing (.json / .lrc / .srt) for a project')
+    p.add_argument('project')
+    p.add_argument('file')
+    p.add_argument('--status', help='e.g. human_verified if the person already checked this timing')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('selftest', help='prove this machine can render: synthetic song, every template, encode, verify')
+    p.add_argument('--keep', action='store_true', help='keep the temporary workspace to look at the output')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('verify', help='check a rendered video against the project audio')
+    p.add_argument('video')
+    p.add_argument('--project', required=True)
+    p.add_argument('--sheet', help='write a contact sheet PNG here')
+    p.add_argument('--offset', type=float, default=0.0, help='clip start in the song, for previews')
+    p.add_argument('--json', action='store_true')
+
+    args = parser.parse_args(_hoist_globals(sys.argv[1:] if argv is None else list(argv)))
+    OUT['path'] = args.out
+    workspace = Path(args.workspace).resolve()
+    settings, _ = cfg.load(workspace)
+    registry.configure(workspace, settings)
+    if args.aspect and args.command not in ('init', 'doctor'):
+        settings['aspect'] = args.aspect      # this run only; never saved to coverbeat.json
+
+    if args.command == 'doctor':
+        from .doctor import run
+        _print(run(workspace, args.search), args.json)
+    elif args.command == 'init':
+        s = settings
+        set_ = lambda path, value: value is not None and _set(s, path, value)
+        set_('language', args.language)
+        set_('video.width', args.width)
+        set_('video.height', args.height)
+        set_('video.fps', args.fps)
+        set_('video.encoder', args.encoder)
+        set_('fonts.regular', args.font)
+        set_('fonts.bold', args.font_bold)
+        set_('asr.enabled', None if args.asr is None else args.asr == 'on')
+        set_('asr.model', args.asr_model)
+        set_('asr.device', args.asr_device)
+        if args.asr_model_path:
+            folder = Path(args.asr_model_path).expanduser().resolve()
+            if not (folder / 'model.bin').is_file():
+                raise SystemExit(f'{folder} does not hold a faster-whisper model (model.bin missing)')
+            set_('asr.model', str(folder))
+        set_('lyrics.mismatch_policy', args.mismatch_policy)
+        set_('lyrics.show_gap_labels', None if args.gap_labels is None else args.gap_labels == 'on')
+        set_('workflow.default_template', args.default_template)
+        set_('workflow.sample_first', None if args.sample_first is None else args.sample_first == 'on')
+        if args.mirror:
+            set_('mirror', args.mirror)
+            set_('asr.hf_endpoint', 'https://hf-mirror.com' if args.mirror == 'cn' else '')
+        workspace.mkdir(parents=True, exist_ok=True)
+        path = cfg.save(workspace, s)
+        for folder in ('projects', 'output', 'cache', 'fonts', 'templates', 'shaders'):
+            (workspace / folder).mkdir(exist_ok=True)
+        _print({'config': str(path), 'settings': s}, args.json)
+    elif args.command == 'templates':
+        rows = registry.list_templates()
+        if args.json:
+            _print(rows, True)
+        else:
+            for r in rows:
+                print(f"{r['id']:<20} {r['name_en'] or r['name']:<20} [{', '.join(r['aspects'])}]  {r['description']}")
+    elif args.command == 'new':
+        from .project import create
+        if args.aspect == '9:16':
+            ready = [t['id'] for t in registry.list_templates() if '9:16' in t['aspects']]
+            chosen = args.template or settings['workflow'].get('default_template', 'neon_pulse')
+            if chosen not in ready:
+                raise ValueError(f'{chosen} has no 9:16 layout yet. Templates that do: ' + ', '.join(ready))
+        path, inputs = create(workspace, settings, args.name, args.audio, args.cover, args.lyrics, args.template, args.language, args.title)
+        if args.aspect:
+            made = json.loads(path.read_text(encoding='utf-8'))
+            made['aspect'] = args.aspect
+            _save_project(path, made)
+        result = {'project': str(path), 'id': path.parent.name, 'inputs': inputs}
+        if args.timeline:
+            from .timeline_io import import_into
+            result['imported'] = import_into(path, args.timeline)
+        result['next'] = ('coverbeat gallery' if args.timeline or not args.lyrics else 'coverbeat gallery, then coverbeat lyrics')
+        _print(result, args.json)
+    elif args.command == 'lyrics':
+        if not settings['asr'].get('enabled', True):
+            raise SystemExit('ASR is switched off in coverbeat.json; provide a timeline.json yourself or enable asr.')
+        from .lyrics.pipeline import run
+        project_file = _project_file(workspace, args.project)
+        timeline, issues = run(project_file, workspace, settings, redo_asr=args.redo_asr, allow_download=args.allow_download,
+                               allow_reorder=args.allow_reorder)
+        review = project_file.parent / 'lyrics_review.md'
+        _print({'segments': len(timeline['segments']), 'issues': len(issues),
+                'omitted': timeline['omitted_source_lines'], 'unmatched_audio': timeline['unmatched_audio'],
+                'reorder_suggestions': timeline['reorder_suggestions'], 'asr_device': timeline['asr_device'],
+                'review': str(review)}, args.json)
+    elif args.command in ('sample', 'render', 'still'):
+        from .render import render
+        from .verify import main_check
+        project_file = _project_file(workspace, args.project)
+        quality = 'draft' if args.draft else 'final'
+        if args.command == 'still':
+            out = render(project_file, workspace, settings, start=args.at, still=True, quality=quality, fps=args.fps,
+                         output=args.output, overwrite=args.overwrite, template_override=args.template)
+            _print({'still': str(out)}, args.json)
+            return
+        full = args.command == 'render'
+        out = render(project_file, workspace, settings, start=getattr(args, 'start', None), duration=getattr(args, 'duration', None),
+                     full=full, quality=quality, fps=args.fps, output=args.output, overwrite=args.overwrite,
+                     template_override=args.template)
+        manifest = json.loads(out.with_name(out.stem + '_manifest.json').read_text(encoding='utf-8'))
+        sheet = out.with_name(out.stem + '_sheet.jpg')
+        report = main_check(out, project_file, sheet) if full else _sample_check(out, project_file, sheet, manifest)
+        report['output'] = str(out)
+        _print(report, args.json)
+    elif args.command == 'gallery':
+        from .gallery import templates_sheet
+        out = templates_sheet(_project_file(workspace, args.project), workspace, settings, args.output)
+        _print({'gallery': str(out)}, args.json)
+    elif args.command == 'colors':
+        from .gallery import PRESETS, PRESET_NAMES, palettes_sheet, parse_hex, preset_palette
+        from .project import palette_from_cover
+        project_file = _project_file(workspace, args.project)
+        project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+        if args.list:
+            _print({name: {'label': PRESET_NAMES[name], 'palette': value or 'taken from the cover'} for name, value in PRESETS.items()}, True)
+            return
+        if args.preview:
+            out = palettes_sheet(project_file, workspace, settings, args.template)
+            _print({'colours_sheet': str(out)}, args.json)
+            return
+        palette = dict(project.get('palette') or palette_from_cover((project_file.parent / project['cover']).resolve()))
+        if args.preset:
+            palette = preset_palette(args.preset, (project_file.parent / project['cover']).resolve())
+        if args.colors:
+            colours = [parse_hex(c) for c in args.colors.replace(' ', ',').split(',') if c]
+            if not 2 <= len(colours) <= 8:
+                raise ValueError('--colors takes two to eight colours')
+            palette.update(primary=colours[0], secondary=colours[1], accents=colours[2:], mix='all' if len(colours) > 2 else 'drop')
+        if args.mix:
+            palette['mix'] = args.mix
+        for key in ('primary', 'secondary', 'background'):
+            value = getattr(args, key)
+            if value:
+                palette[key] = parse_hex(value)
+        if args.preset:
+            palette['chosen'] = args.preset not in ('from_cover', 'cover_multi')
+        if args.colors or args.primary or args.secondary:
+            palette['chosen'] = True
+        project['palette'] = palette
+        project_file.write_text(json.dumps(project, ensure_ascii=False, indent=2) + chr(10), encoding='utf-8')
+        _print({'palette': palette, 'next': 'coverbeat sample to see it'}, args.json)
+    elif args.command == 'tune':
+        _tune(args, workspace, settings)
+    elif args.command == 'background':
+        _background(args, workspace, settings)
+    elif args.command == 'template-copy':
+        source = registry.template_path(args.source)
+        data = json.loads(source.read_text(encoding='utf-8-sig'))
+        target = workspace / 'templates' / (args.new_id + '.json')
+        if target.exists():
+            raise SystemExit(f'{target} exists')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        data['name'] = args.name or args.new_id
+        data['name_en'] = args.name or args.new_id
+        data['description'] = f"Custom template based on {source.stem}. " + data.get('description', '')
+        target.write_text(json.dumps(data, ensure_ascii=False, indent=2) + chr(10), encoding='utf-8')
+        _print({'template': str(target), 'based_on': source.stem,
+                'next': 'edit the JSON (see references/templates.md for every setting), then coverbeat sample <project> --template ' + args.new_id}, args.json)
+    elif args.command == 'import-timeline':
+        from .timeline_io import import_into
+        _print(import_into(_project_file(workspace, args.project), args.file, args.status), args.json)
+    elif args.command == 'selftest':
+        from .selftest import run
+        out = OUT['path']
+        report = run(keep=args.keep)
+        OUT['path'] = out          # the self-test drives the CLI itself; restore this call's --out
+        _print(report, args.json)
+        if not report['passed']:
+            raise SystemExit(1)
+    elif args.command == 'verify':
+        from .verify import check
+        project_file = _project_file(workspace, args.project)
+        project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+        audio = (project_file.parent / project['audio']).resolve()
+        _print(check(args.video, audio, args.sheet, offset=args.offset), args.json)
+
+
+def _save_project(path, project):
+    path.write_text(json.dumps(project, ensure_ascii=False, indent=2) + chr(10), encoding='utf-8')
+
+
+def _tune(args, workspace, settings):
+    from . import tuning
+    from .render import load_project
+    path = _project_file(workspace, args.project)
+    project = json.loads(path.read_text(encoding='utf-8-sig'))
+    _, loaded, tp, shown = load_project(path, args.template, settings)
+    vertical = loaded['frame'][1] > loaded['frame'][0]
+    if args.preview:
+        from .gallery import knob_sheet
+        if args.preview not in tuning.KNOBS and args.preview != 'waveform':
+            raise ValueError(f'unknown knob {args.preview}; one of: {", ".join(tuning.KNOBS)}, waveform')
+        if args.preview == 'waveform' and not tuning.waveform(shown):
+            raise ValueError(f'{tp.stem} has no waveform; the neon templates do')
+        _print({'sheet': str(knob_sheet(path, workspace, settings, args.preview, args.template))}, args.json)
+        return
+    parsed = [tuning.parse(c, shown) for c in args.changes]      # check everything before writing anything
+    knobs = {} if args.reset else dict(project.get('tuning', {}))
+    for kind, name, value in parsed:
+        if kind == 'knob':
+            knobs[name] = value
+        else:
+            # A vertical frame has a layout of its own, so its tweaks are kept apart from the landscape ones.
+            where = 'portrait.' + name if vertical and name.startswith('layout.') and name != 'layout.spectrum_style' else name
+            tuning.put(project.setdefault('template_overrides', {}), where, value)
+    project['tuning'] = {k: v for k, v in knobs.items() if v != 1}
+    if parsed or args.reset:
+        _save_project(path, project)
+    _, _, tp, shown = load_project(path, args.template, settings)
+    result = {'template': tp.stem, 'knobs': {}, 'ignored_by_this_template': []}
+    for name, (label, text, _, _) in tuning.KNOBS.items():
+        if tuning.applies(shown, name):
+            result['knobs'][name] = {'value': project['tuning'].get(name, 1), 'label': label, 'does': text}
+        elif name in project['tuning']:
+            result['ignored_by_this_template'].append(name)
+    if tuning.waveform(shown):
+        result['waveform'] = {'value': tuning.waveform(shown), 'choices': tuning.WAVEFORMS}
+    elif any(name == 'layout.spectrum_style' for _, name, _ in parsed):
+        result['ignored_by_this_template'].append('waveform')
+    if args.all:
+        result['settings'] = tuning.settings(shown)
+    if args.json:
+        _print(result, True)
+        return
+    _print(result, True) if OUT['path'] else None
+    print(f"{tp.stem}   (1 = as designed, 0 = off, up to {tuning.LIMIT:g})")
+    for name, k in result['knobs'].items():
+        print(f"  {name:<13} {k['value']:<5g} {k['label']}  {k['does']}")
+    if 'waveform' in result:
+        print(f"  {'waveform':<13} {result['waveform']['value']:<6}底部波形  " + ' / '.join(f'{k} {v}' for k, v in tuning.WAVEFORMS.items()))
+    for name in result['ignored_by_this_template']:
+        print(f'  {name}: kept, but {tp.stem} has nothing for it to change')
+    for name, value in result.get('settings', {}).items():
+        print(f'  {name} = {value}')
+
+
+BACKDROP_RENDERERS = ('classic', 'pulse', 'shatter', 'marble')
+
+
+def _background(args, workspace, settings):
+    from PIL import Image
+    from .project import _rel
+    from .render import load_project
+    path = _project_file(workspace, args.project)
+    project = json.loads(path.read_text(encoding='utf-8-sig'))
+    if args.clear:
+        project.pop('background', None)
+    else:
+        background = dict(project.get('background') or {})
+        if args.image:
+            with Image.open(args.image) as image:
+                image.verify()
+            background['image'] = _rel(args.image, path.parent)
+        for key, value in (('brightness', args.brightness), ('blur', args.blur), ('lyric_shade', args.shade)):
+            if value is not None:
+                if not 0 <= value <= 1:
+                    raise ValueError(f'{key} must be between 0 and 1')
+                background[key] = value
+        if args.position:
+            if not all(0 <= v <= 1 for v in args.position):
+                raise ValueError('position must be two numbers between 0 and 1')
+            background['position'] = args.position
+        project['background'] = background
+    _save_project(path, project)
+    _, _, tp, template = load_project(path, config=settings)
+    result = {'background': project.get('background'), 'next': 'coverbeat sample to see it'}
+    if registry.renderer_name(template) not in BACKDROP_RENDERERS:
+        result['warning'] = (f'{tp.stem} draws its whole background itself, so the image will not show there; it does in: '
+                             + ', '.join(t['id'] for t in registry.list_templates() if t['renderer'] in BACKDROP_RENDERERS))
+    _print(result, args.json)
+
+
+def _sample_check(out, project_file, sheet, manifest):
+    from .verify import check
+    project = json.loads(Path(project_file).read_text(encoding='utf-8-sig'))
+    audio = (Path(project_file).parent / project['audio']).resolve()
+    return check(out, audio, sheet, offset=manifest['render']['start'])
+
+
+def _set(data, dotted, value):
+    keys = dotted.split('.')
+    for key in keys[:-1]:
+        data = data.setdefault(key, {})
+    data[keys[-1]] = value
+    return True
+
+
+def run():
+    """Entry point: expected problems become one readable line (COVERBEAT_DEBUG=1 shows the full traceback)."""
+    import os
+    try:
+        main()
+    except (ValueError, OSError, RuntimeError) as exc:
+        if os.environ.get('COVERBEAT_DEBUG'):
+            raise
+        message = {'error': str(exc) or type(exc).__name__}
+        if OUT['path']:
+            Path(OUT['path']).write_text(json.dumps(message, ensure_ascii=False), encoding='utf-8')
+        print('error: ' + message['error'], file=sys.stderr)
+        raise SystemExit(1)
+
+
+if __name__ == '__main__':
+    run()

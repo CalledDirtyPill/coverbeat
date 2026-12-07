@@ -1,0 +1,58 @@
+"""Workspace settings in coverbeat.json. The agent fills these in by asking the user on first run."""
+import copy
+import json
+from pathlib import Path
+
+CONFIG_NAME = 'coverbeat.json'
+DEFAULTS = {
+    'schema_version': 1,
+    'language': 'zh',                 # lyric language default: zh | en (other Whisper codes work for ASR)
+    'video': {'width': 1920, 'height': 1080, 'fps': 30, 'encoder': 'auto'},
+    'fonts': {'regular': '', 'bold': ''},
+    'asr': {
+        'enabled': True,
+        'model': 'large-v3',          # large-v3 (best, ~3 GB, wants a GPU) | medium | small (CPU-friendly)
+        'device': 'auto',             # auto | cuda | cpu
+        'compute_type': 'auto',       # auto -> float16 on cuda, int8 on cpu
+        'download_root': 'models',
+        'allow_download': False,      # never fetch a model unless the user agreed
+        'hf_endpoint': '',            # model mirror, e.g. https://hf-mirror.com in mainland China
+    },
+    'lyrics': {
+        'mismatch_policy': 'ask',     # ask | keep_user_text | follow_audio
+        'show_gap_labels': True,      # a ♪ between lyric lines (intro, instrumental breaks, outro)
+        'labels': None,               # override, e.g. {"intro": "", "gap": "", "outro": ""}
+    },
+    'workflow': {'sample_first': True, 'sample_seconds': 10, 'default_template': 'neon_pulse'},
+    'mirror': 'none',                 # none | cn (cn: models via hf-mirror.com; agents use a domestic pip index)
+    'output_dir': 'output',
+    'extra_templates': [],
+    'extra_shaders': [],
+}
+
+
+def merged(base, override):
+    result = copy.deepcopy(base)
+    for key, value in (override or {}).items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = merged(result[key], value)
+        else:
+            result[key] = copy.deepcopy(value)
+    return result
+
+
+def load(workspace):
+    path = Path(workspace) / CONFIG_NAME
+    data = json.loads(path.read_text(encoding='utf-8-sig')) if path.is_file() else {}
+    return merged(DEFAULTS, data), path.is_file()
+
+
+def save(workspace, data):
+    path = Path(workspace) / CONFIG_NAME
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    return path
+
+
+def resolve(workspace, value):
+    path = Path(value).expanduser()
+    return path if path.is_absolute() else Path(workspace) / path

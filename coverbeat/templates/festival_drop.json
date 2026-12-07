@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "name": "音乐节主舞台",
+  "name_en": "Festival Stage",
+  "description": "Main-stage show: lasers, mirror floor with reflections, light threads, bokeh, cold sparks; drops bring flash, shockwave, confetti and CO2. Loudest look, for EDM / dance.",
+  "renderer": "festival",
+  "mode": 1,
+  "seed": 47,
+  "palette": {
+    "primary": [
+      1.0,
+      0.18,
+      0.62
+    ],
+    "secondary": [
+      0.1,
+      0.78,
+      1.0
+    ],
+    "background": [
+      0.012,
+      0.006,
+      0.03
+    ]
+  },
+  "layout": {
+    "cover_center": [
+      0.724,
+      0.47
+    ],
+    "cover_size": 0.6,
+    "lyrics": {
+      "center": [
+        0.3,
+        0.48
+      ],
+      "width": 0.47,
+      "font_size": 86,
+      "align": "left",
+      "next_line": true,
+      "previous_line": true,
+      "viewport": [
+        0.05,
+        0.27,
+        0.49,
+        0.58
+      ],
+      "scroll_duration": 0.36,
+      "scroll_lead": 0.5,
+      "neighbor_scale": 0.46,
+      "row_gap": 20,
+      "edge_fade": 20,
+      "balanced_lines": true
+    },
+    "title": {
+      "position": [
+        0.066,
+        0.215
+      ],
+      "font_size": 34,
+      "align": "left"
+    }
+  },
+  "fluid": {
+    "resolution": [
+      64,
+      36
+    ],
+    "pressure_iterations": 4,
+    "vorticity": 1,
+    "velocity_decay": 0.35,
+    "dye_decay": 0.4,
+    "force": 1,
+    "dye": 1
+  },
+  "effects": {
+    "shake_pixels": 24,
+    "rotation_degrees": 0.9,
+    "zoom": 0.04,
+    "motion_blur": 0.8,
+    "bloom": 0.5,
+    "chromatic_pixels": 2.2,
+    "particles": 1.0,
+    "lyrics_shake": 0.05,
+    "shutter": 0.6
+  },
+  "festival": {
+    "colors": [
+      [
+        1.0,
+        0.12,
+        0.62
+      ],
+      [
+        0.08,
+        0.8,
+        1.0
+      ],
+      [
+        1.0,
+        0.78,
+        0.12
+      ],
+      [
+        0.58,
+        0.24,
+        1.0
+      ]
+    ],
+    "laser_gain": 1.0,
+    "floor_gain": 1.0,
+    "ribbon_gain": 1.0,
+    "spark_gain": 1.0,
+    "bokeh_gain": 1.0,
+    "confetti_gain": 1.0,
+    "flash_gain": 1.0,
+    "strobe_gain": 1.0,
+    "star_gain": 1.0,
+    "drop_zoom": 0.06,
+    "drop_shake": 26,
+    "trill_shake": 7
+  }
+}

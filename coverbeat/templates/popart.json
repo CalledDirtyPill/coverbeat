@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "name": "波普漫画",
+  "name_en": "Pop Art",
+  "description": "Flat comic colours, halftone dots and sunburst rays; kicks throw speed lines, vocal accents pop comic bursts, and each drop turns the artwork into a Warhol grid of recoloured copies that change colour on every kick. Lyrics sit in a comic caption box. Playful, loud, for funny or bouncy songs.",
+  "renderer": "popart",
+  "mode": 1,
+  "seed": 71,
+  "palette": {
+    "primary": [
+      1.0,
+      0.2,
+      0.45
+    ],
+    "secondary": [
+      0.1,
+      0.75,
+      1.0
+    ],
+    "background": [
+      0.02,
+      0.015,
+      0.02
+    ]
+  },
+  "layout": {
+    "cover_center": [
+      0.724,
+      0.48
+    ],
+    "cover_size": 0.6,
+    "lyrics": {
+      "center": [
+        0.29,
+        0.5
+      ],
+      "width": 0.47,
+      "font_size": 72,
+      "align": "left",
+      "next_line": true,
+      "previous_line": true,
+      "viewport": [
+        0.04,
+        0.24,
+        0.5,
+        0.58
+      ],
+      "scroll_duration": 0.38,
+      "scroll_lead": 0.5,
+      "neighbor_scale": 0.62,
+      "row_gap": 18,
+      "edge_fade": 12,
+      "balanced_lines": true,
+      "style": {
+        "fill": [
+          0.05,
+          0.04,
+          0.06
+        ],
+        "stroke_width": 0,
+        "shadow": false,
+        "box": {
+          "fill": [
+            1,
+            0.98,
+            0.9
+          ],
+          "border": [
+            0,
+            0,
+            0
+          ],
+          "border_width": 5,
+          "radius": 16,
+          "pad": [
+            28,
+            12
+          ],
+          "shadow_offset": 9
+        }
+      }
+    },
+    "title": {
+      "position": [
+        0.066,
+        0.215
+      ],
+      "font_size": 34,
+      "align": "left"
+    }
+  },
+  "fluid": {
+    "resolution": [
+      512,
+      288
+    ],
+    "pressure_iterations": 24,
+    "vorticity": 25,
+    "velocity_decay": 0.35,
+    "dye_decay": 0.4,
+    "force": 70,
+    "dye": 5.0
+  },
+  "effects": {
+    "shake_pixels": 14,
+    "rotation_degrees": 0.6,
+    "zoom": 0.03,
+    "motion_blur": 0.3,
+    "bloom": 0.1,
+    "chromatic_pixels": 1.6,
+    "particles": 0.0,
+    "lyrics_shake": 0.04,
+    "shutter": 0.5
+  },
+  "popart": {
+    "colors": [
+      [
+        1.0,
+        0.2,
+        0.45
+      ],
+      [
+        0.1,
+        0.75,
+        1.0
+      ],
+      [
+        1.0,
+        0.85,
+        0.1
+      ],
+      [
+        0.35,
+        0.9,
+        0.35
+      ]
+    ],
+    "dots": 1.0,
+    "rays": 1.0,
+    "speedlines": 1.0,
+    "bursts": 1.0,
+    "grid_seconds": 3.2,
+    "ink": 0.006,
+    "panel": 0.0,
+    "panel_r": 0.99,
+    "panel_g": 0.95,
+    "panel_b": 0.78,
+    "drop_zoom": 0.04,
+    "drop_shake": 14
+  }
+}

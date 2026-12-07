@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coverbeat"
+version = "0.2.0"
+description = "Beat-reactive lyric music videos from one cover image, a song and its lyric sheet. Built to be driven by an AI agent skill."
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.9"
+dependencies = [
+  "moderngl>=5.8",
+  "numpy>=1.24",
+  "scipy>=1.10",
+  "Pillow>=10",
+]
+
+[project.optional-dependencies]
+asr = ["stable-ts>=2.17", "faster-whisper>=1.0"]
+zh = ["pypinyin>=0.50"]
+all = ["stable-ts>=2.17", "faster-whisper>=1.0", "pypinyin>=0.50"]
+
+[project.urls]
+Homepage = "https://github.com/CalledDirtyPill/coverbeat"
+
+[project.scripts]
+coverbeat = "coverbeat.cli:run"
+
+[tool.setuptools.packages.find]
+include = ["coverbeat*"]
+
+[tool.setuptools.package-data]
+coverbeat = ["shaders/*", "templates/*.json"]

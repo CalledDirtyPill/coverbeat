@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "name": "霓虹脉冲",
+  "name_en": "Neon Pulse",
+  "description": "Neon Impact layout with an event-driven fluid: kicks shock the fluid out from the artwork, build-ups wind a vortex, drops explode and switch colours, quiet parts settle. Best default for beat-heavy songs.",
+  "renderer": "pulse",
+  "mode": 1,
+  "seed": 31,
+  "palette": {
+    "primary": [
+      1.0,
+      0.22,
+      0.43
+    ],
+    "secondary": [
+      1.0,
+      0.63,
+      0.1
+    ],
+    "background": [
+      0.026,
+      0.005,
+      0.023
+    ]
+  },
+  "layout": {
+    "cover_center": [
+      0.724,
+      0.48
+    ],
+    "cover_size": 0.6,
+    "lyrics": {
+      "center": [
+        0.31,
+        0.48
+      ],
+      "width": 0.49,
+      "font_size": 94,
+      "align": "left",
+      "next_line": true,
+      "previous_line": true,
+      "viewport": [
+        0.05,
+        0.29,
+        0.5,
+        0.58
+      ],
+      "scroll_duration": 0.38,
+      "scroll_lead": 0.5,
+      "neighbor_scale": 0.5,
+      "row_gap": 24,
+      "edge_fade": 24,
+      "balanced_lines": true
+    },
+    "title": {
+      "position": [
+        0.066,
+        0.235
+      ],
+      "font_size": 34,
+      "align": "left"
+    },
+    "spectrum_style": "silk"
+  },
+  "fluid": {
+    "resolution": [
+      512,
+      288
+    ],
+    "pressure_iterations": 24,
+    "vorticity": 25,
+    "velocity_decay": 0.35,
+    "dye_decay": 0.4,
+    "force": 70,
+    "dye": 5.0,
+    "wall": 1.5
+  },
+  "effects": {
+    "shake_pixels": 32,
+    "rotation_degrees": 1.15,
+    "zoom": 0.05,
+    "motion_blur": 0.95,
+    "bloom": 0.55,
+    "chromatic_pixels": 2.8,
+    "particles": 1.1,
+    "lyrics_shake": 0.18,
+    "shutter": 0.65
+  },
+  "pulse": {
+    "accents": [
+      [
+        0.62,
+        0.3,
+        1.0
+      ]
+    ],
+    "kick_burst": 34,
+    "kick_dye": 0.45,
+    "jet": 110,
+    "drop_burst": 200,
+    "drop_dye": 1.2,
+    "swirl": 5,
+    "chop_jet": 100,
+    "lyric_lift": 40,
+    "ambient": 0.5,
+    "quiet_fade": 2.5,
+    "final_resolution": [
+      640,
+      360
+    ]
+  },
+  "portrait": {
+    "layout": {
+      "cover_center": [
+        0.5,
+        0.36
+      ],
+      "cover_size": 0.4,
+      "spectrum_y": 0.155,
+      "lyrics": {
+        "center": [
+          0.48,
+          0.705
+        ],
+        "width": 0.78,
+        "font_size": 80,
+        "align": "center",
+        "viewport": [
+          0.06,
+          0.585,
+          0.84,
+          0.24
+        ],
+        "neighbor_scale": 0.52,
+        "row_gap": 22,
+        "edge_fade": 16
+      },
+      "title": {
+        "position": [
+          0.5,
+          0.088
+        ],
+        "font_size": 44,
+        "align": "center"
+      },
+      "background_art": {
+        "opacity": 0.025,
+        "blur_lod": 5.0,
+        "offset": [
+          0.0,
+          0.0
+        ]
+      }
+    }
+  }
+}

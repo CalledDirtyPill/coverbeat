@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "name": "流光渐变",
+  "name_en": "Flow Gradient",
+  "description": "Calm and polished: a slowly flowing colour field grown from the artwork, the artwork on the left with a soft shadow, large lyrics on the right with the sung line bright and its neighbours dimmed and softly blurred. Beats breathe, drops lift the light; nothing flashes or shakes. For ballads, pop and anything that should feel premium.",
+  "renderer": "flow",
+  "mode": 1,
+  "seed": 29,
+  "palette": {
+    "primary": [
+      0.9,
+      0.85,
+      1.0
+    ],
+    "secondary": [
+      0.6,
+      0.75,
+      1.0
+    ],
+    "background": [
+      0.02,
+      0.02,
+      0.03
+    ]
+  },
+  "layout": {
+    "cover_center": [
+      0.27,
+      0.47
+    ],
+    "cover_size": 0.5,
+    "lyrics": {
+      "center": [
+        0.755,
+        0.47
+      ],
+      "width": 0.4,
+      "font_size": 78,
+      "align": "left",
+      "next_line": true,
+      "previous_line": true,
+      "viewport": [
+        0.53,
+        0.12,
+        0.45,
+        0.76
+      ],
+      "scroll_duration": 0.55,
+      "scroll_lead": 0.5,
+      "neighbor_scale": 0.82,
+      "row_gap": 38,
+      "edge_fade": 60,
+      "balanced_lines": true,
+      "neighbor_blur": 2.2,
+      "style": {
+        "fill": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "stroke_width": 0,
+        "shadow": false
+      }
+    },
+    "title": {
+      "position": [
+        0.27,
+        0.82
+      ],
+      "font_size": 30,
+      "align": "center"
+    }
+  },
+  "fluid": {
+    "resolution": [
+      512,
+      288
+    ],
+    "pressure_iterations": 24,
+    "vorticity": 25,
+    "velocity_decay": 0.35,
+    "dye_decay": 0.4,
+    "force": 70,
+    "dye": 5.0
+  },
+  "effects": {
+    "shake_pixels": 0,
+    "rotation_degrees": 0,
+    "zoom": 0.006,
+    "motion_blur": 0.2,
+    "bloom": 0.18,
+    "chromatic_pixels": 0,
+    "particles": 0,
+    "lyrics_shake": 0,
+    "shutter": 0.5
+  },
+  "flow": {
+    "colors": [
+      [
+        0.9,
+        0.85,
+        1.0
+      ],
+      [
+        0.6,
+        0.75,
+        1.0
+      ]
+    ],
+    "speed": 0.35,
+    "saturation": 1.2,
+    "brightness": 0.42,
+    "breath": 0.08,
+    "drop_glow": 0.3,
+    "grain": 0.012,
+    "corner": 0.02,
+    "shadow": 0.55,
+    "blur_lod": 7.6,
+    "drop_zoom": 0.008,
+    "drop_shake": 0
+  }
+}

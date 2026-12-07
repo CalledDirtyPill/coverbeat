@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "name": "镜头推进",
+  "name_en": "Camera Rush",
+  "description": "Huge lyric lines fly in from the distance and past the camera; artwork only as a faint backdrop. For lyric-driven songs, rap, slogans. Looks best at 60 fps.",
+  "renderer": "classic",
+  "mode": 2,
+  "seed": 47,
+  "palette": {
+    "primary": [
+      1.0,
+      0.68,
+      0.24
+    ],
+    "secondary": [
+      0.55,
+      0.32,
+      0.88
+    ],
+    "background": [
+      0.004,
+      0.002,
+      0.011
+    ]
+  },
+  "layout": {
+    "cover_center": [
+      0.5,
+      0.5
+    ],
+    "cover_size": 0.0,
+    "background_art": {
+      "opacity": 0.008,
+      "blur_lod": 4.0,
+      "offset": [
+        0.0,
+        0.0
+      ]
+    },
+    "lyrics": {
+      "center": [
+        0.5,
+        0.5
+      ],
+      "width": 0.88,
+      "font_size": 172,
+      "max_font_size": 172,
+      "align": "center",
+      "next_line": false,
+      "previous_line": false,
+      "balanced_lines": true,
+      "viewport": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "edge_fade": 0,
+      "flight": {
+        "entry_seconds": 0.85,
+        "entry_lead": 0.6,
+        "exit_seconds": 0.65,
+        "far_depth": 22.0,
+        "focus_depth": 3.0,
+        "exit_depth": 0.32,
+        "read_push": 0.16,
+        "focal_length": 1.2,
+        "yaw_degrees": 8.0,
+        "roll_degrees": 3.2,
+        "defocus_pixels": 3.6,
+        "shutter": 0.9,
+        "beat_punch": 0.045,
+        "text_tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "title": {
+      "enabled": false,
+      "position": [
+        0.5,
+        0.12
+      ],
+      "font_size": 34,
+      "align": "center"
+    }
+  },
+  "fluid": {
+    "resolution": [
+      512,
+      288
+    ],
+    "pressure_iterations": 24,
+    "vorticity": 22,
+    "velocity_decay": 0.35,
+    "dye_decay": 0.55,
+    "force": 54,
+    "dye": 2.4
+  },
+  "effects": {
+    "shake_pixels": 14,
+    "rotation_degrees": 0.35,
+    "zoom": 0.025,
+    "motion_blur": 0.8,
+    "bloom": 0.3,
+    "chromatic_pixels": 1.3,
+    "particles": 0.9,
+    "lyrics_shake": 0.0,
+    "shutter": 0.6
+  }
+}

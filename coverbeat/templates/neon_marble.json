@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "name": "霓虹流彩",
+  "name_en": "Neon Marble",
+  "description": "The whole background is liquid paint in the artwork's own colours, physically stirred by the music: kicks fold it outward and light up glowing veins, build-ups wind it into a vortex, drops burst it, quiet parts flow level. Artwork right, lyrics left. Rich and colourful, for anything with a beat; best with a colourful cover.",
+  "renderer": "marble",
+  "mode": 1,
+  "seed": 37,
+  "palette": {
+    "primary": [
+      1.0,
+      0.22,
+      0.43
+    ],
+    "secondary": [
+      1.0,
+      0.63,
+      0.1
+    ],
+    "background": [
+      0.026,
+      0.005,
+      0.023
+    ]
+  },
+  "layout": {
+    "cover_center": [
+      0.724,
+      0.48
+    ],
+    "cover_size": 0.6,
+    "lyrics": {
+      "center": [
+        0.31,
+        0.48
+      ],
+      "width": 0.49,
+      "font_size": 94,
+      "align": "left",
+      "next_line": true,
+      "previous_line": true,
+      "viewport": [
+        0.05,
+        0.29,
+        0.5,
+        0.58
+      ],
+      "scroll_duration": 0.38,
+      "scroll_lead": 0.5,
+      "neighbor_scale": 0.5,
+      "row_gap": 24,
+      "edge_fade": 24,
+      "balanced_lines": true
+    },
+    "title": {
+      "position": [
+        0.066,
+        0.235
+      ],
+      "font_size": 34,
+      "align": "left"
+    },
+    "spectrum_style": "silk"
+  },
+  "fluid": {
+    "resolution": [
+      512,
+      288
+    ],
+    "pressure_iterations": 24,
+    "vorticity": 6,
+    "velocity_decay": 0.9,
+    "dye_decay": 0.8,
+    "force": 70,
+    "dye": 5.0,
+    "wall": 1.2
+  },
+  "effects": {
+    "shake_pixels": 18,
+    "rotation_degrees": 0.6,
+    "zoom": 0.035,
+    "motion_blur": 0.6,
+    "bloom": 0.4,
+    "chromatic_pixels": 1.6,
+    "particles": 0.7,
+    "lyrics_shake": 0.18,
+    "shutter": 0.65
+  },
+  "pulse": {
+    "accents": [
+      [
+        0.62,
+        0.3,
+        1.0
+      ]
+    ],
+    "kick_burst": 80,
+    "kick_dye": 0.5,
+    "jet": 120,
+    "drop_burst": 280,
+    "drop_dye": 0.8,
+    "swirl": 9,
+    "chop_jet": 100,
+    "lyric_lift": 40,
+    "ambient": 0.25,
+    "quiet_fade": 2.5,
+    "final_resolution": [
+      640,
+      360
+    ]
+  },
+  "portrait": {
+    "layout": {
+      "cover_center": [
+        0.5,
+        0.36
+      ],
+      "cover_size": 0.4,
+      "spectrum_y": 0.155,
+      "lyrics": {
+        "center": [
+          0.48,
+          0.705
+        ],
+        "width": 0.78,
+        "font_size": 80,
+        "align": "center",
+        "viewport": [
+          0.06,
+          0.585,
+          0.84,
+          0.24
+        ],
+        "neighbor_scale": 0.52,
+        "row_gap": 22,
+        "edge_fade": 16
+      },
+      "title": {
+        "position": [
+          0.5,
+          0.088
+        ],
+        "font_size": 44,
+        "align": "center"
+      },
+      "background_art": {
+        "opacity": 0.025,
+        "blur_lod": 5.0,
+        "offset": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "marble": {
+      "scale": 1.9
+    }
+  },
+  "marble": {
+    "colors": [
+      [
+        1,
+        0.2,
+        0.45
+      ],
+      [
+        0.1,
+        0.75,
+        1
+      ]
+    ],
+    "tint": 0.0,
+    "scale": 1.35,
+    "fold": 2.0,
+    "sharpness": 0.35,
+    "saturation": 1.4,
+    "brightness": 0.66,
+    "veins": 1.0,
+    "wave": 1.4,
+    "gloss": 0.5,
+    "stir": 1.0,
+    "drift": 0.15,
+    "groove": 0.15,
+    "kick_step": 4.5,
+    "drop_surge": 2.2,
+    "heat_decay": 2.2,
+    "depth": 0.88,
+    "accent": 0.3
+  }
+}
