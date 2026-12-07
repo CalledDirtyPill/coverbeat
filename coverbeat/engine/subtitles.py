@@ -15,6 +15,16 @@ def timestamp(seconds, lrc=False):
     return f'{hours:02}:{minutes:02}:{secs:02},{millis:03}'
 
 
+def lrc_text(segments):
+    """LRC of segments with start, end and text. Blank entries clear the line during gaps and after the last line."""
+    events = []
+    for i, seg in enumerate(segments):
+        events.append(f'[{timestamp(seg["start"], True)}]{seg["text"]}')
+        if i == len(segments) - 1 or segments[i + 1]['start'] > seg['end'] + .05:
+            events.append(f'[{timestamp(seg["end"], True)}]')
+    return '\n'.join(events) + '\n'
+
+
 def write_subtitles(segments, prefix, start, duration):
     rows = []
     for seg in segments:
@@ -24,14 +34,9 @@ def write_subtitles(segments, prefix, start, duration):
             rows.append((left, right, seg['text']))
     srt = '\n\n'.join(f'{i}\n{timestamp(a)} --> {timestamp(b)}\n{text}'
                        for i, (a, b, text) in enumerate(rows, 1)) + '\n'
-    # Blank entries clear the line during instrumental gaps and after the last line.
-    events = []
-    for i, (a, b, text) in enumerate(rows):
-        events.append(f'[{timestamp(a, True)}]{text}')
-        if i == len(rows) - 1 or rows[i + 1][0] > b + .05:
-            events.append(f'[{timestamp(b, True)}]')
+    lrc = lrc_text([{'start': a, 'end': b, 'text': text} for a, b, text in rows])
     result = {}
-    for extension, content in [('srt', srt), ('lrc', '\n'.join(events) + '\n')]:
+    for extension, content in [('srt', srt), ('lrc', lrc)]:
         path = Path(prefix).with_name(Path(prefix).name + '.' + extension)
         path.write_text(content, encoding='utf-8-sig')
         result[extension] = str(path)

@@ -92,6 +92,14 @@ def run(keep=False):
     (work / 'coverbeat.json').write_text(json.dumps(cfg), encoding='utf-8')
     main(ws + ['sample', str(project), '--start', '10', '--duration', '4', '--draft', '--json',
                '--output', str(work / 'output' / 'sample_x264.mp4'), '--overwrite'])
+    try:   # the whole song, as the last step of a real project does it
+        main(ws + ['render', str(project), '--draft', '--json', '--out', str(work / 'full.json'), '--output', str(work / 'output' / 'full.mp4')])
+        full = json.loads((work / 'full.json').read_text(encoding='utf-8'))
+        if not full['ok']:
+            failures.append(('full render', full))
+    except (Exception, SystemExit) as exc:
+        failures.append(('full render', repr(exc)))
+    registry.configure(work, {})
     report = {'passed': not failures, 'templates_rendered': len(registry.list_templates()) - len(failures),
               'failures': failures, 'workspace': str(work) if keep else None}
     print('selftest', 'PASSED' if not failures else 'FAILED', failures or '')

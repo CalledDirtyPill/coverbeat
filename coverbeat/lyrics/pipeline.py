@@ -8,10 +8,14 @@ import json
 import re
 import statistics
 from pathlib import Path
-from . import asr, match
+from . import asr, match, quality
 
 MSG = {
     'zh': {
+        'verdict_good': '程序自查：通过。', 'verdict_mostly_good': '程序自查：大部分没问题，个别句子拿不准（见下）。',
+        'verdict_needs_person': '程序自查：**没通过**，有成片的句子时间不可信，渲染全片前必须补救（发行版 LRC 或 coverbeat tap）。',
+        'estimated': '原来的时间不可能对，这里只是估计，需要人来定',
+        'from_reference': '按参考歌词的节奏校正（对已知句子的误差约 {error} 秒）',
         'title': '歌词时间复核', 'status': '状态：agent_checked_requires_human_review（尚未人工确认）',
         'summary': '歌词稿 {lines} 行，入时间轴 {kept} 段，未显示 {omitted} 行。',
         'table': '时间轴', 'issues': '需要复核', 'none': '无', 'omitted': '未显示的歌词行', 'extra': '识别到但不在歌词稿里的音频（未显示）',
@@ -25,6 +29,10 @@ MSG = {
         'reordered': '已按 --allow-reorder 放到音频 {start:.1f}–{end:.1f}s（识别为“{heard}”），与歌词稿顺序不同',
     },
     'en': {
+        'verdict_good': 'Self-check: passed.', 'verdict_mostly_good': 'Self-check: mostly fine, a few lines uncertain (below).',
+        'verdict_needs_person': 'Self-check: **failed**. Whole stretches cannot be trusted; fix them before the full render (a released .lrc, or coverbeat tap).',
+        'estimated': 'the time found was impossible; this is only an estimate, a person has to settle it',
+        'from_reference': 'corrected to the rhythm of the reference lyrics (which miss known lines by about {error} s)',
         'title': 'Lyric timing review', 'status': 'Status: agent_checked_requires_human_review (not yet confirmed by a person)',
         'summary': '{lines} lyric lines; {kept} timed segments; {omitted} lines not shown.',
         'table': 'Timeline', 'issues': 'Needs review', 'none': 'none', 'omitted': 'Lyric lines not shown',
@@ -70,42 +78,13 @@ def _cache_key(*parts):
     return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def run(project_file, workspace, config, redo_asr=False, allow_download=False, allow_reorder=False, log=print):
-    pp = Path(project_file).resolve()
-    project = json.loads(pp.read_text(encoding='utf-8-sig'))
-    folder = pp.parent
-    audio = (folder / project['audio']).resolve()
-    lines = read_lyrics((folder / project['lyrics_source']).resolve())
-    language = project.get('language') or config.get('language', 'zh')
-    msg = MSG['zh' if language.startswith('zh') else 'en']
-    work = folder / 'lyrics_work'
-    work.mkdir(exist_ok=True)
-    recogniser = asr.Recogniser(config['asr'], workspace, allow_download)
-
-    asr_file = work / 'asr.json'
-    if redo_asr or not asr_file.is_file():
-        log('recognising the song (used only to find time)...')
-        recognised = recogniser.call(asr.transcribe, audio, language, asr_file)
-    else:
-        recognised = json.loads(asr_file.read_text(encoding='utf-8'))
-    words = asr.words_from(recognised)
-    from ..engine.audio import probe
-    duration = float(probe(audio)['format']['duration'])
+def _place(lines, words, duration, align, msg, allow_reorder):
+    """Recognised words -> every lyric line's time, as far as they allow."""
     found, extra = match.locate(lines, words)
     windows, omitted = match.plan_windows(found, duration)
-    log(f'{sum(f["located"] for f in found)}/{len(lines)} lines located; {len(windows)} alignment windows')
-
-    samples = asr.decode(audio)
     aligned = {}
     for w in windows:
-        texts = [alignment_text(lines[i]) for i in w['lines']]
-        key = _cache_key(w['start'], w['end'], texts, config['asr'].get('model'))
-        cache = work / f'window_{key}.json'
-        if cache.is_file():
-            result = json.loads(cache.read_text(encoding='utf-8'))
-        else:
-            result = recogniser.call(asr.align_window, samples, w['start'], w['end'], texts, language)
-            cache.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+        result = align(w['start'], w['end'], [alignment_text(lines[i]) for i in w['lines']])
         if len(result) != len(w['lines']):
             raise RuntimeError(f'alignment returned {len(result)} lines for a window of {len(w["lines"])}')
         for line, words_ in zip(w['lines'], result):
@@ -135,7 +114,7 @@ def run(project_file, workspace, config, redo_asr=False, allow_download=False, a
             new = round(ws[0]['end'] - min(.5, 2 * typical), 3)
             flags.append(msg['stretched'].format(dur=durations[0], old=start, new=new))
             start = new
-        if info.get('start') is not None and info['ratio'] >= .6 and abs(info['start'] - start) > 1.5:
+        if info.get('start') is not None and info['ratio'] >= .6 and info.get('first') and abs(info['start'] - start) > 1.5:
             flags.append(msg['disagree'].format(diff=abs(info['start'] - start), old=start, new=info['start']))
             start = info['start']
         if end <= start:
@@ -159,15 +138,7 @@ def run(project_file, workspace, config, redo_asr=False, allow_download=False, a
             issues.append((line, hit['start'], msg['reorder_hint'].format(**hit)))
             continue
         a, b = max(0.0, hit['start'] - .6), min(duration, hit['end'] + .8)
-        texts = [alignment_text(lines[line])]
-        key = _cache_key(a, b, texts, config['asr'].get('model'))
-        cache = work / f'window_{key}.json'
-        if cache.is_file():
-            ws = json.loads(cache.read_text(encoding='utf-8'))[0]
-        else:
-            result = recogniser.call(asr.align_window, samples, a, b, texts, language)
-            cache.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
-            ws = result[0]
+        ws = align(a, b, [alignment_text(lines[line])])[0]
         start = ws[0]['start'] if ws else hit['start']
         end = ws[-1]['end'] if ws else hit['end']
         probs = [p['probability'] for p in ws if p.get('probability') is not None]
@@ -178,21 +149,149 @@ def run(project_file, workspace, config, redo_asr=False, allow_download=False, a
         omitted.remove(line)
         issues = [i for i in issues if not (i[0] == line and i[1] is None)]   # drop its "not found" note
 
-    segments.sort(key=lambda s: s['start'])
+    segments.sort(key=lambda s: (s['start'], s['source_line']))
+    return {'segments': segments, 'issues': issues, 'omitted': sorted(set(omitted)), 'extra': extra, 'suggestions': suggestions}
+
+
+def _trouble(attempt):
+    """How bad a timing is: lines that cannot be trusted, or were not placed at all."""
+    return sum(1 for w in quality.doubts(attempt['segments']) if w) + len(attempt['omitted'])
+
+
+def _suspect_spans(attempt, lines, duration):
+    """The stretches of the song where the doubtful and the missing lines must be: between the lines that can be trusted."""
+    why = quality.doubts(attempt['segments'])
+    good = {s['source_line']: s for s, w in zip(attempt['segments'], why) if not w and not s.get('reordered')}
+    spans = []
+    for a, b in quality.runs(set(range(1, len(lines) + 1)) - set(good)):
+        before, after = good.get(a - 1), good.get(b + 1)
+        start = min(before['vocal_end'], before['start'] + 8) if before else 0.0
+        end = after['start'] if after else duration
+        if end - start >= 3:
+            spans.append((round(max(0.0, start - .3), 2), round(min(duration, end + 1.0), 2), list(range(a - 1, b))))
+    return spans
+
+
+def _listen_again(attempt, words, place, lines, duration, work, log, hear):
+    """Listen once more to wherever the timing cannot be trusted; keep a second opinion only where it helps.
+
+    First without help, then telling the model which words to expect. (Told the words, it hears far more, but may also
+    recite them over music, so that comes second and has to make things better, too.)"""
+    log_ = []
+    for told in (False, True):
+        done = set()
+        for _ in range(5):                       # spans move as the timing improves
+            spans = [x for x in _suspect_spans(attempt, lines, duration) if not any(abs(x[0] - y[0]) < 2 and abs(x[1] - y[1]) < 2 for y in done)]
+            if not spans:
+                break
+            a, b, missing = spans[0]
+            done.add((a, b))
+            if told and len({lines[i] for i in missing}) < .8 * len(missing):
+                continue                         # the same words over and over: told those, it only recites
+            prompt = ' '.join(dict.fromkeys(lines[i] for i in missing))[:200] if told else None
+            cache = work / f'heard_{_cache_key(a, b, prompt)}.json'
+            if cache.is_file():
+                heard = json.loads(cache.read_text(encoding='utf-8'))
+            else:
+                log(f'listening again to {quality.clock(a)}-{quality.clock(b)}...')
+                heard = hear(a, b, prompt)
+                cache.write_text(json.dumps(heard, ensure_ascii=False), encoding='utf-8')
+            mixed = [w for w in words if w['end'] <= a + .3 or w['start'] >= b - 1.0]
+            mixed = sorted(mixed + [w for w in heard if a <= w['start'] < b - .9], key=lambda w: w['start'])
+            mixed = asr.clean_words(mixed, lines)
+            other = place(mixed)
+            before, after = _trouble(attempt), _trouble(other)
+            better = after <= before - (2 if told else 1)
+            log_.append({'from': a, 'to': b, 'told_the_words': told, 'doubtful_before': before, 'doubtful_after': after, 'kept': better})
+            if better:
+                attempt, words = other, mixed
+    return attempt, words, log_
+
+
+def _tidy(segments, duration):
+    """Ends, order, no overlaps: what the renderer insists on."""
+    segments.sort(key=lambda s: (s['start'], s['source_line']))
     for j, seg in enumerate(segments):
-        if j + 1 < len(segments):
-            nxt = segments[j + 1]['start']
-            seg['end'] = round(min(seg['end'], nxt - .02), 3)
-            if 0 < nxt - seg['end'] < 3:       # keep the line up through short breaths
-                seg['end'] = round(nxt - .02, 3)
-        if seg['end'] <= seg['start']:
-            seg['end'] = round(seg['start'] + .3, 3)
-        if j and seg['start'] < segments[j - 1]['end']:
-            segments[j - 1]['end'] = round(seg['start'] - .02, 3)
-        for f in seg['flags']:
-            issues.append((seg['source_line'] - 1, seg['start'], f))
+        if j and seg['start'] < segments[j - 1]['start'] + .3:
+            seg['start'] = round(segments[j - 1]['start'] + .3, 3)
+        seg['start'] = round(min(seg['start'], duration - .3), 3)
+        seg['end'] = round(min(max(seg['end'], seg['start'] + .28), duration), 3)
+        if j:
+            prev = segments[j - 1]
+            gap = seg['start'] - prev['end']
+            if gap < 3:                          # no overlap; keep the line up through short breaths
+                prev['end'] = round(max(prev['start'] + .05, seg['start'] - .02), 3)
+        seg['vocal_end'] = seg.get('vocal_end') or seg['end']
+
+
+def run(project_file, workspace, config, redo_asr=False, allow_download=False, allow_reorder=False, reference=None, log=print):
+    pp = Path(project_file).resolve()
+    project = json.loads(pp.read_text(encoding='utf-8-sig'))
+    folder = pp.parent
+    audio = (folder / project['audio']).resolve()
+    lines = read_lyrics((folder / project['lyrics_source']).resolve())
+    language = project.get('language') or config.get('language', 'zh')
+    msg = MSG['zh' if language.startswith('zh') else 'en']
+    listen = asr.sheet_language(lines, language)
+    if listen != language:
+        log(f'the lyric sheet is written in "{listen}", not "{language}": listening in "{listen}"')
+    work = folder / 'lyrics_work'
+    work.mkdir(exist_ok=True)
+    recogniser = asr.Recogniser(config['asr'], workspace, allow_download)
+
+    asr_file = work / 'asr.json'
+    recognised = json.loads(asr_file.read_text(encoding='utf-8')) if asr_file.is_file() and not redo_asr else None
+    if recognised is None or recognised.get('language', listen)[:2] != listen[:2]:
+        log('recognising the song (used only to find time)...')
+        recognised = recogniser.call(asr.transcribe, audio, listen, asr_file)
+    words = asr.clean_words(asr.words_from(recognised), lines)
+    from ..engine.audio import probe
+    duration = float(probe(audio)['format']['duration'])
+    samples = asr.decode(audio)
+
+    def align(a, b, texts):
+        key = _cache_key(a, b, texts, config['asr'].get('model'))
+        cache = work / f'window_{key}.json'
+        if cache.is_file():
+            return json.loads(cache.read_text(encoding='utf-8'))
+        result = recogniser.call(asr.align_window, samples, a, b, texts, listen)
+        cache.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+        return result
+
+    def place(words):
+        return _place(lines, words, duration, align, msg, allow_reorder)
+
+    attempt = place(words)
+    log(f'{len(attempt["segments"])}/{len(lines)} lines placed')
+    attempt, words, relistened = _listen_again(attempt, words, place, lines, duration, work, log, lambda a, b, prompt: recogniser.call(
+        asr.relisten, samples, a, b, listen, prompt))
+    segments, issues, omitted, extra, suggestions = (attempt[k] for k in ('segments', 'issues', 'omitted', 'extra', 'suggestions'))
+    reference_result = None
+    if reference:
+        from ..timeline_io import read as read_timed
+        from .reference import correct
+        rows, _, _ = read_timed(reference, project.get('title', ''))
+        why = quality.doubts(segments)
+        reference_result = correct(segments, why, lines, omitted, rows)
+        placed = {s['source_line'] for s in segments}
+        omitted = [i for i in omitted if i + 1 not in placed]
+        issues = [i for i in issues if not (i[1] is None and i[0] + 1 in placed)]
+        for seg in segments:
+            if seg.get('from_reference'):
+                seg['flags'] = [msg['from_reference'].format(error=reference_result['error'])]
+        log(f'reference: {reference_result}')
+    if quality.lay_out(segments):
+        for seg in segments:
+            if seg.get('estimated'):
+                seg['flags'] = [msg['estimated']]
+    _tidy(segments, duration)
+    for seg in segments:
+        for text in seg['flags']:
+            issues.append((seg['source_line'] - 1, seg['start'], text))
     omitted = sorted(set(omitted))
+    check = quality.assess(segments, [{'line': i + 1, 'text': lines[i]} for i in omitted])
     timeline = {'song': project.get('title', ''), 'language': language, 'status': 'agent_checked_requires_human_review',
+                'timing_check': check, 'listened_again': relistened, 'reference': reference_result,
                 'segments': segments, 'omitted_source_lines': [{'line': i + 1, 'text': lines[i]} for i in omitted],
                 'unmatched_audio': [{k: v for k, v in e.items() if k != '_tokens'} for e in extra],
                 'reorder_suggestions': suggestions, 'asr_device': recogniser.device, 'method': f"stable-ts/faster-whisper {config['asr'].get('model')}: "
@@ -202,6 +301,7 @@ def run(project_file, workspace, config, redo_asr=False, allow_download=False, a
     target.write_text(json.dumps(timeline, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
     report = [f"# {project.get('title', '')} — {msg['title']}", '', msg['status'],
+              msg['verdict_' + check['verdict']],
               msg['summary'].format(lines=len(lines), kept=len(segments), omitted=len(omitted)), '',
               f"## {msg['issues']}", '']
     report += [f"- L{line + 1} {'' if t is None else f'{t:.2f}s '}{lines[line]} — {text}" for line, t, text in issues] or [msg['none']]
@@ -214,5 +314,5 @@ def run(project_file, workspace, config, redo_asr=False, allow_download=False, a
     project['lyric_review'] = {'status': 'agent_checked_requires_human_review', 'issues': len(issues),
                                'omitted': len(omitted), 'review_file': review.name}
     pp.write_text(json.dumps(project, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    log(f'{len(segments)} segments, {len(issues)} issues, {len(omitted)} omitted -> {review}')
+    log(f'{len(segments)} segments, {len(issues)} issues, {len(omitted)} omitted; self-check: {check["verdict"]} -> {review}')
     return timeline, issues

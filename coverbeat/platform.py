@@ -26,8 +26,32 @@ def create_context():
 
 # ---------------------------------------------------------------- ffmpeg / encoders
 
-def ffmpeg_path():
-    return shutil.which('ffmpeg'), shutil.which('ffprobe')
+def ensure_ffmpeg():
+    """The ffmpeg of this machine; if there is none, the one that came with the imageio-ffmpeg package.
+
+    That file has a long name of its own, and other tools look for "ffmpeg" on PATH: it gets that name in ~/.coverbeat/bin."""
+    found = shutil.which('ffmpeg')
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+        bundled = Path(imageio_ffmpeg.get_ffmpeg_exe())
+        size = bundled.stat().st_size
+    except Exception:            # not installed, or no build for this machine
+        return None
+    from .config import user_dir
+    folder = user_dir() / 'bin'
+    target = folder / ('ffmpeg.exe' if sys.platform == 'win32' else 'ffmpeg')
+    if not target.is_file() or target.stat().st_size != size:
+        folder.mkdir(parents=True, exist_ok=True)
+        part = target.with_name(f'{target.name}.{os.getpid()}')
+        shutil.copy2(bundled, part)
+        try:
+            part.replace(target)
+        except OSError:          # another run got there first and is using it
+            part.unlink(missing_ok=True)
+    os.environ['PATH'] = os.environ.get('PATH', '') + os.pathsep + str(folder)
+    return shutil.which('ffmpeg')
 
 
 ENCODERS = {

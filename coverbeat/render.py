@@ -14,7 +14,7 @@ from .engine.lyrics import configure_fonts
 from .engine.subtitles import write_subtitles
 from .platform import FONT_HELP, encoder_args, find_fonts, pick_encoder
 
-ENGINE_VERSION = '0.2.1'
+ENGINE_VERSION = '0.3.0'
 PACKAGE = Path(__file__).resolve().parent
 
 
@@ -168,9 +168,20 @@ def effective_overrides(project, base):
 
 
 def render(project_file, workspace, config, start=None, duration=None, full=False, still=False, quality='final',
-           fps=None, output=None, overwrite=False, template_override=None, log=print):
+           fps=None, output=None, overwrite=False, template_override=None, timing_confirmed=False, log=print):
     pp, project, tp, template = load_project(project_file, template_override, config)
+    if not Path(project['timeline_path']).is_file():
+        raise ValueError(f'the lyrics of {project["id"]} have no times yet. Either: coverbeat import-timeline (an .lrc or .srt file), '
+                         'coverbeat tap (by hand, press space at each line), or coverbeat lyrics (speech recognition)')
     timeline = load_json(project['timeline_path'])
+    if full and not timing_confirmed:
+        from .lyrics import quality as timing      # "quality" is this function's own draft/final
+        check = timing.of_timeline(timeline)
+        if check['verdict'] == 'needs_person':
+            say = timing.explain(check, project['id'], project.get('language') or config.get('language', 'en'), timeline.get('reference'))
+            raise ValueError('not rendered: the lyric timing failed its own check, the video would show lyrics at the wrong time.\n'
+                             f'Say to the person: {say["say_to_person"]}\n{say["do_next"]}\n'
+                             '(Only if the person has watched a preview and says the lyrics are right: add --timing-confirmed-by-person)')
     validate(project, template, timeline)
     lyrics_cfg = config.get('lyrics', {})
     if lyrics_cfg.get('labels') is not None:

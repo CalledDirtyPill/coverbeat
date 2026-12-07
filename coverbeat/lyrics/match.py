@@ -99,6 +99,8 @@ def locate(lines, words, min_ratio=.3):
     for k, pair in enumerate(pairs):
         info = result[owner[k]]
         info['tokens'] += 1
+        if info['tokens'] == 1:
+            info['first'] = bool(pair)           # only then is the line's start the start of what was heard
         if pair:
             info['matched'] += pair[1]
             info['hits'].append(pair[0])

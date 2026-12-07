@@ -4,10 +4,12 @@ Recognition is used only to *find time*: the user's lyric text is what gets disp
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
+from .. import pip_command
 
-INSTALL_HINT = 'Lyric timing needs the optional ASR extra:  pip install "coverbeat[asr]"'
+INSTALL_HINT = 'Automatic lyric timing needs the speech recognition extra:  ' + pip_command('asr')
 
 
 def _add_cuda_dll_dirs():
@@ -205,7 +207,8 @@ def load_model(asr_cfg, workspace, allow_download=False):
     if not present and not (allow_download or asr_cfg.get('allow_download')):
         raise RuntimeError(f'The speech model "{model}" is not on this machine and downloading is not allowed. '
                            f'Ask the user, then rerun with --allow-download (or set asr.download_root to a folder '
-                           f'that already holds it). Sizes: large-v3 ~3 GB, medium ~1.5 GB, small ~0.5 GB.')
+                           f'that already holds it). Sizes: large-v3 ~3 GB, medium ~1.5 GB, small ~0.5 GB. '
+                           'Without a model: "coverbeat tap" times the lyrics by hand, "coverbeat import-timeline" uses an .lrc or .srt.')
     root.mkdir(parents=True, exist_ok=True)
     print(f'ASR model {model} on {device}/{compute}' + ('' if present else ' (downloading)'), flush=True)
     model_ = stable_whisper.load_faster_whisper(source, device=device, compute_type=compute,
@@ -252,9 +255,81 @@ def transcribe(model, audio, language, target):
     return data
 
 
+# What Whisper writes over music it cannot make out: subtitle credits, sign-offs, invented songwriters.
+INVENTED = re.compile(
+    r'字幕|李宗盛|优优独播|感谢(观看|收看|收听|聆听)|谢谢(观看|收看|收听|大家)|请不吝点赞|明镜与点点|bwd6|索兰娅|杨茜茜|^[作词曲編编詞\s:：]+$'
+    r'|outro music|thank(s| you) (so much )?for (watching|listening)|work of fiction|subtitles? by|please subscribe|amara\.org|yoyo television|mbc news',
+    re.I)
+
+
+def _repeats(tokens):
+    """Longest stretch of one token said over and over."""
+    best = run = 1
+    for a, b in zip(tokens, tokens[1:]):
+        run = run + 1 if a == b else 1
+        best = max(best, run)
+    return best
+
+
+def clean_words(words, lines):
+    """Drop stuck loops ("oh oh oh ..." two hundred times): evidence of music, not of where a line is sung."""
+    from .match import tokens
+    limit = max([10] + [_repeats(tokens(x)) * 2 + 4 for x in lines])
+    flat = [(k, t) for k, w in enumerate(words) for t in tokens(w['text'])]
+    drop = set()
+    for size in (1, 2, 3, 4):
+        i = 0
+        while i + size < len(flat):
+            j = i + size
+            while j < len(flat) and flat[j][1] == flat[j - size][1]:
+                j += 1
+            if (j - i) // size > limit // (1 if size == 1 else 2):
+                drop.update(k for k, _ in flat[i:j])
+            i = max(i + 1, j - size + 1) if j > i + size else i + 1
+    return [w for k, w in enumerate(words) if k not in drop]
+
+
+def sheet_language(lines, language):
+    """The language to listen in: what the sheet is written in wins over a wrong setting (English lyrics, language zh)."""
+    text = ' '.join(lines)
+    han, kana, hangul = (len(re.findall(p, text)) for p in (r'[㐀-䶿一-鿿]', r'[぀-ヿ]', r'[가-힯]'))
+    latin = len(re.findall(r'[A-Za-zÀ-ɏ]{2,}', text))
+    total = max(1, han + kana + hangul + latin)
+    if hangul > .4 * total:
+        return 'ko'
+    if kana > .15 * total:
+        return 'ja'
+    if han + kana + hangul < .15 * total:
+        return 'en' if language[:2] in ('zh', 'ja', 'ko', 'yu') else language
+    if han > .5 * total and language[:2] not in ('zh', 'ja', 'yu'):
+        return 'zh'
+    return language
+
+
+def relisten(model, samples, start, end, language, prompt=None, piece=25.0):
+    """Recognise one stretch again in short pieces, each with a fresh start: this gets unstuck what the whole song did not."""
+    import numpy as np
+    out, t = [], start
+    while t < end - .5:
+        stop = min(end, t + piece)
+        if end - stop > .5:                     # cut at the quietest moment nearby, not inside a word
+            at = np.arange(int((stop - 3) * 16000), int(stop * 16000), 800)
+            level = [float(np.abs(samples[a:a + 3200]).mean()) for a in at]
+            stop = (at[int(np.argmin(level))] + 1600) / 16000
+        result = model.transcribe(samples[int(t * 16000):int(stop * 16000)], language=language, beam_size=5, initial_prompt=prompt,
+                                  condition_on_previous_text=False, regroup=False, suppress_silence=False,
+                                  temperature=(0.0, .2, .4, .6), verbose=None)
+        for w in words_from(result.to_dict()):
+            out.append({'text': w['text'], 'start': round(t + w['start'], 3), 'end': round(t + w['end'], 3)})
+        t = stop
+    return out
+
+
 def words_from(asr):
     words = []
     for seg in asr['segments']:
+        if INVENTED.search(seg.get('text', '')):
+            continue
         for w in seg.get('words', []):
             text = w['word'].strip()
             if text:

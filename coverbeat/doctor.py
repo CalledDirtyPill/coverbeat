@@ -5,7 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 from . import config as cfg
-from .platform import FONT_HELP, create_context, ffmpeg_path, find_fonts, pick_encoder
+from . import pip_command, skillkit
+from .platform import FONT_HELP, create_context, ensure_ffmpeg, find_fonts, pick_encoder
 
 
 def _version(module):
@@ -25,9 +26,8 @@ def run(workspace, search=None):
     for name in ['moderngl', 'numpy', 'scipy', 'PIL']:
         if not report['packages'][name]:
             report['missing'].append(name)
-            report['next_steps'].append('pip install "coverbeat @ git+https://github.com/CalledDirtyPill/coverbeat"  (core dependencies are missing)')
-    ffmpeg, ffprobe = ffmpeg_path()
-    report['ffmpeg'] = bool(ffmpeg and ffprobe)
+            report['next_steps'].append(pip_command() + '  (core dependencies are missing)')
+    report['ffmpeg'] = ensure_ffmpeg()
     if report['ffmpeg']:
         first = subprocess.run(['ffmpeg', '-version'], capture_output=True, text=True).stdout.splitlines()
         report['ffmpeg_version'] = first[0] if first else ''
@@ -36,7 +36,7 @@ def run(workspace, search=None):
             report['next_steps'].append('No hardware H.264 encoder works here; renders use libx264 (slower, same look).')
     else:
         report['missing'].append('ffmpeg')
-        report['next_steps'].append('Install ffmpeg and put ffmpeg/ffprobe on PATH (winget install ffmpeg | brew install ffmpeg | apt install ffmpeg).')
+        report['next_steps'].append('No ffmpeg. The simplest way: pip install imageio-ffmpeg (about 30 MB, with the mirror in mainland China); it is then used automatically.')
     try:
         ctx = create_context()
         report['opengl'] = ctx.info['GL_RENDERER'] + ' / ' + ctx.info['GL_VERSION']
@@ -80,7 +80,8 @@ def run(workspace, search=None):
             report['next_steps'].append('Speech models already on this machine: ' + '; '.join(f"{m['model']} at {m['path']}" for m in found[:5])
                                         + '. Ask the user which to use, then: coverbeat init --asr-model-path "<path>". Do not download.')
         else:
-            report['next_steps'].append('No speech model found in the usual places. Before any download, ask the user whether they '
+            report['next_steps'].append('No speech model found in the usual places; none is needed for lyrics with times (.lrc, .srt) or timed by hand '
+                                        '(coverbeat tap). Only for automatic timing: before any download, ask the user whether they '
                                         'already have a faster-whisper / Whisper model folder; if they name one, run '
                                         'coverbeat doctor --json --search "<folder or its parent>". Only if they have none, '
                                         f"offer the download ({settings['asr']['model']}: large-v3 ~3 GB, medium ~1.5 GB, small ~0.5 GB) "
@@ -88,13 +89,16 @@ def run(workspace, search=None):
         if not report['asr']['cuda_devices'] and 'large' in str(settings['asr']['model']):
             report['next_steps'].append('No CUDA GPU for recognition: large models on CPU are slow; suggest "medium" or "small".')
     else:
-        report['next_steps'].append('Lyric timing is optional and needs the ASR packages. If the user already has a Python with '
-                                    'stable-ts / faster-whisper, reuse it (see setup.md "Reuse an existing environment"); '
-                                    'otherwise: pip install "coverbeat[asr] @ git+https://github.com/CalledDirtyPill/coverbeat" (pulls in PyTorch, 1-3 GB).')
+        report['next_steps'].append('Speech recognition is not installed, and is not needed when the user has lyrics with times (.lrc, .srt) or is '
+                                    'willing to press a key at each line (coverbeat tap). Only if they want fully automatic timing: reuse a Python that '
+                                    'already has stable-ts / faster-whisper (see setup.md), or ' + pip_command('asr') + ' (pulls in PyTorch, 1-3 GB, plus a model).')
     if not report['packages']['pypinyin']:
         report['next_steps'].append('Optional for Chinese: pip install pypinyin (better matching of homophones).')
+    if skillkit.outdated():
+        report['next_steps'].append('The installed agent skill belongs to another version of coverbeat. To update it: coverbeat skill')
     if not has_config:
         report['next_steps'].insert(0, 'No coverbeat.json yet: ask the user the first-run questions, then run "coverbeat init".')
     report['ready_to_render'] = not [m for m in report['missing'] if m in ('moderngl', 'numpy', 'scipy', 'PIL', 'ffmpeg', 'opengl')]
+    report['lyrics_without_a_model'] = report['ready_to_render'] and bool(regular)      # .lrc/.srt import, or coverbeat tap
     report['ready_for_lyrics'] = report['ready_to_render'] and asr_ok and report['asr']['checkpoint'] == 'ready' and bool(regular)
     return report

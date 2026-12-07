@@ -219,6 +219,17 @@ class Lyrics:
             x = center_x - self.cfg['width'] * self.size[0] / 2 - padding * scale
         return Placement(key, (x, center_y - h / 2, w, h), opacity, focus)
 
+    def whole(self, placed):
+        """A neighbouring line the lyric area cuts through (a tall line in the middle pushes it out) is not shown at all."""
+        image, (x, y, w, h) = self.card(placed.key).image, placed.rect
+        ink = image.getchannel('A').getbbox()
+        if not ink:
+            return placed
+        top, bottom = y + ink[1] / image.height * h, y + ink[3] / image.height * h
+        first, last = self.viewport[1] * self.size[1], (self.viewport[1] + self.viewport[3]) * self.size[1]
+        cut = max(0, first - top) + max(0, bottom - last)
+        return Placement(placed.key, placed.rect, 0, placed.focus) if cut > .15 * (bottom - top) else placed
+
     def resting(self, key):
         cy = self.cfg['center'][1] * self.size[1]
         current = self.place(key, cy, 1, 1, 1)
@@ -229,11 +240,11 @@ class Lyrics:
         if previous and self.cfg.get('previous_line', True):
             height = self.card(previous).image.height * adjacent_scale
             y = current.rect[1] - gap - height / 2
-            result[previous] = self.place(previous, y, adjacent_scale, .36, 0)
+            result[previous] = self.whole(self.place(previous, y, adjacent_scale, .36, 0))
         if upcoming and self.cfg.get('next_line', True):
             height = self.card(upcoming).image.height * adjacent_scale
             y = current.rect[1] + current.rect[3] + gap + height / 2
-            result[upcoming] = self.place(upcoming, y, adjacent_scale, .66, 0)
+            result[upcoming] = self.whole(self.place(upcoming, y, adjacent_scale, .66, 0))
         return result
 
     def transition_bounds(self, event_index):

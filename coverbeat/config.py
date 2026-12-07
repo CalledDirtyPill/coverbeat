@@ -1,6 +1,7 @@
 """Workspace settings in coverbeat.json. The agent fills these in by asking the user on first run."""
 import copy
 import json
+import os
 from pathlib import Path
 
 CONFIG_NAME = 'coverbeat.json'
@@ -51,6 +52,24 @@ def save(workspace, data):
     path = Path(workspace) / CONFIG_NAME
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return path
+
+
+def user_dir():
+    """What belongs to the person rather than to one workspace."""
+    return Path(os.environ.get('COVERBEAT_HOME') or Path.home() / '.coverbeat')
+
+
+def load_user():
+    try:
+        data = json.loads((user_dir() / 'settings.json').read_text(encoding='utf-8-sig'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_user(data):
+    user_dir().mkdir(parents=True, exist_ok=True)
+    (user_dir() / 'settings.json').write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 
 def resolve(workspace, value):

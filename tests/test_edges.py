@@ -1,6 +1,11 @@
 """Quick checks that need no GPU:  python tests/test_edges.py"""
+import json
+import os
 import sys
 import tempfile
+import time
+import urllib.error
+import urllib.request
 import wave
 from pathlib import Path
 
@@ -11,6 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from coverbeat.engine.audio import analyze, file_hash  # noqa: E402
 from coverbeat.engine.events import detect  # noqa: E402
 from coverbeat.engine.gpu import fit_backdrop  # noqa: E402
+from coverbeat import tap  # noqa: E402
+from coverbeat.lyrics import asr, quality, reference  # noqa: E402
+from coverbeat.timeline_io import is_timed, read  # noqa: E402
 
 
 def test_any_song_length():
@@ -42,7 +50,207 @@ def test_background_whole():
         assert red(crop) < red(whole) or size[0] > size[1]
 
 
+def lines(text, name='x.lrc', **options):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / name
+        path.write_bytes(text if isinstance(text, bytes) else text.encode())
+        return [(s['start'], s['text']) for s in read(path, 'Song', **options)[0]]
+
+
+def test_lyric_files():
+    """Timed lyric files as they are found in the wild."""
+    two = [(10.0, '第一句'), (14.0, '第二句')]
+    assert lines('[ti:x]\n[00:10.00]第一句\n[00:14.00]第二句\n') == two
+    assert lines('[00:10.00]第一句\r\n[00:14.00]第二句\r\n'.encode('gbk')) == two
+    assert lines('[0:10:00]第一句\n[00:14]第二句') == two
+    assert lines('[offset:500]\n[00:10.50]第一句\n[00:14.50]第二句') == two
+    assert lines('[00:10.00]<00:10.00>第<00:10.20>一句<00:11.00>\n[00:14.00]第[00:14.20]二句') == two
+    assert lines('[10000,900](10000,300,0)第(10300,300,0)一句\n[14000,900](14000,300,0)第二句', 'x.yrc') == two
+    assert lines('[00:00.00]Song - Band\n[00:01.00]作词：某人\n[00:10.00]第一句\n[00:14.00]第二句\n[00:20.00]未经著作权人许可') == two
+    assert lines('1\n00:00:10,000 --> 00:00:12,000\n第一句\n\n2\n00:00:14,000 --> 00:00:15,000\n第二句\n', 'x.srt') == two
+    assert lines('[00:14.00][00:10.00]Oh\n') == [(10.0, 'Oh'), (14.0, 'Oh')]
+    both = '[00:10.00]Hello\n[00:10.00]你好\n[00:14.00]Bye\n[00:14.00]再见\n'
+    assert lines(both) == [(10.0, 'Hello'), (14.0, 'Bye')]
+    assert lines(both, translation='show') == [(10.0, 'Hello 你好'), (14.0, 'Bye 再见')]
+    assert is_timed(both) and not is_timed('第一句\n第二句\n')
+
+
+def test_tap():
+    """Tapping: the command returns at once, saving writes the lrc, a reload keeps the draft, and nobody else gets in."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        folder = Path(tmp) / 'projects' / 's'
+        folder.mkdir(parents=True)
+        with wave.open(str(folder / 'song.wav'), 'wb') as w:
+            w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)
+            w.writeframes((np.sin(np.arange(16000 * 30) * .1) * 9000).astype('<i2').tobytes())
+        (folder / 'words.txt').write_text('一\n二\n三\n四\n', encoding='utf-8')
+        project = folder / 'project.json'
+        project.write_text(json.dumps({'id': 's', 'title': 's', 'audio': 'song.wav', 'lyrics_source': 'words.txt'}), encoding='utf-8')
+        url = tap.start(project, tmp, open_browser=False, minutes=1)['url']
+        assert tap.start(project, tmp, open_browser=False)['url'] == url        # not a second page
+        assert tap.status(project) == {'saved': False, 'page_running': True, 'url': url}
+
+        def ask(where, body=None, **headers):
+            request = urllib.request.Request(where, None if body is None else json.dumps(body).encode(),
+                                             {'Content-Type': 'application/json', **headers})
+            try:
+                with urllib.request.urlopen(request, timeout=10) as answer:
+                    return answer.status, answer.read()
+            except urllib.error.HTTPError as exc:
+                return exc.code, exc.read()
+
+        got = json.loads(ask(url + 'data')[1])['lines']
+        assert [l['text'] for l in got] == ['一', '二', '三', '四']
+        assert ask(url + 'audio', Range='bytes=0-3') == (206, b'RIFF')
+        assert ask(url.replace(url.split('/')[3], 'guess'))[0] == 404 and ask(url, Host='evil.example')[0] == 404
+        got[1].update(start=8.0, end=9.0)
+        got[2].update(skip=True)
+        got[0]['start'] = 5.0
+        ask(url + 'draft', {'lines': got})
+        assert json.loads(ask(url + 'data')[1])['lines'] == got
+        assert ask(url + 'save', {'lines': []})[0] == 400        # nothing timed: keep waiting
+        assert ask(url + 'save', {'lines': got})[0] == 200
+        said = tap.status(project)
+        assert said['saved'] and said['not_timed'] == ['四']
+        saved = json.loads((folder / 'timeline.json').read_text(encoding='utf-8'))['segments']
+        assert [(s['start'], s['end'], s['text']) for s in saved] == [(5.0, 7.98, '一'), (8.0, 9.0, '二')]
+        assert (folder / 's.lrc').read_text(encoding='utf-8-sig') == '[00:05.00]一\n[00:08.00]二\n[00:09.00]\n'
+        got[0]['start'] = 6.0                                    # adjust after saving, save again
+        assert ask(url + 'save', {'lines': got})[0] == 200
+        assert json.loads(ask(url + 'data')[1])['lines'] == got
+        assert ask(url + 'quit', {})[0] == 200
+        for _ in range(50):
+            if not tap.status(project)['page_running']:
+                break
+            time.sleep(.1)
+        assert tap.status(project)['saved'] and not tap.status(project)['page_running']
+        assert tap._lines(json.loads(project.read_text(encoding='utf-8')), folder, False)[1] == got   # skipped lines survive
+
+
+def timing(*starts, **more):
+    return [{'start': float(t), 'end': float(t) + 2.5, 'vocal_end': float(t) + 2.5, 'text': f'这是第{"一二三四五六七八九十"[i % 10]}句歌词',
+             'source_line': i + 1, 'match_ratio': .9, 'score': .9, **more} for i, t in enumerate(starts)]
+
+
+def test_timing_check():
+    """Nonsense timing is found by rule, good timing is left alone, and a person's timing is never doubted."""
+    good = timing(*range(10, 70, 3))
+    assert quality.assess(good)['verdict'] == 'good' and not quality.lay_out(good)
+    heap = timing(10, 13, 16, 40, 40.1, 40.2, 40.3, 43, 46)                  # four lines in a third of a second
+    check = quality.assess(heap)
+    assert check['verdict'] == 'needs_person' and {4, 5, 6} <= set(check['doubtful_lines'])
+    assert quality.assess(heap, status='timed_by_hand')['verdict'] == 'good'
+    for language in ('zh', 'en'):
+        said = quality.explain(check, 'song', language)
+        assert 'DO NOT' in said['do_next'] and 'coverbeat tap song' in said['do_next'] and said['say_to_person']
+    broken = quality.of_timeline({'segments': heap, 'method': 'imported', 'omitted_source_lines': [{'source_line': 5, 'text': 'x'}, 7]})
+    assert broken['not_placed'] == [5] and '--reference' not in quality.explain(broken, 'song')['do_next']
+    again = timing(10, 13, 16, 19, 22, 25, 28)
+    for s, line in zip(again[4:], (2, 3, 4)):
+        s['source_line'] = line                                              # the chorus once more, beyond the sheet
+    assert quality.assess(again)['verdict'] == 'good'
+    again[4]['source_line'], again[1]['source_line'] = 2, 9
+    assert quality.assess(again)['doubtful_lines']
+    quality.lay_out(heap)
+    starts = [s['start'] for s in heap]
+    assert starts == sorted(starts) and all(b - a > .35 for a, b in zip(starts, starts[1:]))
+    assert quality.assess(heap)['verdict'] == 'needs_person'                 # spread out, but still only estimates
+    unheard = timing(10, 13, 16, 60, 63, 66, 69)
+    for s in unheard[3:6]:
+        s['match_ratio'] = 0.0                                               # after a long hole, nothing heard
+    assert quality.assess(unheard)['doubtful_lines'] == [4, 5, 6]
+
+
+def test_reference():
+    """Another recording's lyrics correct the doubtful lines, if they fit."""
+    truth = [10, 13, 17, 20, 24, 27, 31, 34, 38, 41, 45, 48]
+    other = [t * .9 + 7 for t in truth]                                      # another speed, another intro
+    segments = timing(*truth)
+    for k in (5, 6, 7):
+        segments[k]['start'] = 37.9 + k / 100
+    lines = [s['text'] + str(i) for i, s in enumerate(segments)]
+    why = quality.doubts(segments)
+    rows = [{'start': t, 'text': x} for t, x in zip(other, lines)]
+    fixed = reference.correct(segments, why, lines, [], rows)
+    assert fixed['used'] and {6, 7} <= set(fixed['corrected'])
+    assert all(abs(s['start'] - truth[s['source_line'] - 1]) < 1 for s in segments if s.get('from_reference'))
+    assert not reference.correct(timing(*truth), [''] * 12, lines, [], [{'start': t, 'text': 'nothing alike'} for t in other])['used']
+    jumble = [{'start': t, 'text': x} for t, x in zip((1, 2, 19, 20, 21, 50, 51, 80, 82, 83, 99, 100), lines)]
+    assert not reference.correct(timing(*truth), [''] * 12, lines, [], jumble)['used']
+
+
+def test_listening():
+    """What the speech model makes up does not count, and the sheet decides the language."""
+    said = {'segments': [{'text': '字幕by某某', 'words': [{'word': '字幕', 'start': 1, 'end': 2}]},
+                         {'text': '第一句', 'words': [{'word': '第一句', 'start': 5, 'end': 6}]}]}
+    words = asr.words_from(said)
+    assert [w['text'] for w in words] == ['第一句']
+    loop = words + [{'text': '哦', 'start': 10 + i / 5, 'end': 10.2 + i / 5} for i in range(80)]
+    assert [w['text'] for w in asr.clean_words(loop, ['第一句'])] == ['第一句']
+    assert len(asr.clean_words(loop[:9], ['第一句', '哦哦哦哦哦'])) == 9
+    assert asr.sheet_language(['Into the dust', "Idol's falling down"], 'zh') == 'en'
+    assert asr.sheet_language(['我们俩', 'oh yeah'], 'zh') == 'zh' and asr.sheet_language(['你好吗'], 'en') == 'zh'
+
+
+def test_install():
+    """No ffprobe, no ffmpeg of one's own, and the skill copies itself without eating anybody's edits."""
+    from coverbeat.engine.audio import parse_info
+    from coverbeat import skillkit
+    info = parse_info("""Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'a.mp4':
+  Duration: 00:04:57.37, start: 0.000000, bitrate: 9000 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, progressive), 1920x1080 [SAR 1:1 DAR 16:9], 9 kb/s, 30 fps, 30 tbr, 15360 tbn (default)
+  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 317 kb/s (default)
+""")
+    assert float(info['format']['duration']) == 297.37
+    assert [(s['codec_type'], s['codec_name']) for s in info['streams']] == [('video', 'h264'), ('audio', 'aac')]
+    assert info['streams'][0]['width'] == 1920 and info['streams'][1]['channels'] == 2 and info['streams'][1]['sample_rate'] == '48000'
+    try:
+        parse_info('a.mp3: Invalid data found when processing input')
+        raise AssertionError('nonsense was accepted')
+    except ValueError as exc:
+        assert 'Invalid data' in str(exc)
+    with tempfile.TemporaryDirectory() as folder:
+        first = skillkit.install(folder)
+        page = Path(first['installed'][0]) / 'SKILL.md'
+        assert page.is_file() and skillkit.install(folder)['installed']
+        page.write_text('mine', encoding='utf-8')
+        assert skillkit.install(folder)['kept'] and page.read_text(encoding='utf-8') == 'mine'
+        assert skillkit.install(folder, overwrite=True)['installed'] and page.read_text(encoding='utf-8') != 'mine'
+
+
+def test_share():
+    """The question about sharing comes once, for a template of one's own, and never after "don't ask again"."""
+    from coverbeat import registry, share
+    with tempfile.TemporaryDirectory() as folder:
+        before, os.environ['COVERBEAT_HOME'] = os.environ.get('COVERBEAT_HOME'), str(Path(folder) / 'home')
+        try:
+            builtin = registry.PACKAGE / 'templates' / 'neon_pulse.json'
+            data = json.loads(builtin.read_text(encoding='utf-8'))
+            mine, copy, other = (Path(folder) / n for n in ('night_drive.json', 'copy.json', 'other.json'))
+            copy.write_text(json.dumps({**data, 'name': 'renamed only'}), encoding='utf-8')
+            data['seed'] = 99
+            mine.write_text(json.dumps(data), encoding='utf-8')
+            other.write_text(json.dumps(data), encoding='utf-8')
+            assert not share.question(builtin) and not share.question(copy)
+            assert len(share.question(mine, 'zh')['answers']) == 3 and not share.question(mine)
+            share.never()
+            assert not share.question(other)
+            share.never(False)
+            assert share.question(other)
+            mine.write_text(json.dumps({**data, 'x': {'y': ['C:\\Users\\me\\a.png']}}), encoding='utf-8')
+            assert any('x.y[0]' in p for p in share._check(mine, folder, {})[1])
+        finally:
+            os.environ.pop('COVERBEAT_HOME') if before is None else os.environ.update(COVERBEAT_HOME=before)
+
+
 if __name__ == '__main__':
+    test_install()
+    test_share()
+    test_timing_check()
+    test_reference()
+    test_listening()
+    test_lyric_files()
+    test_tap()
     test_any_song_length()
     test_background_whole()
     print('passed')

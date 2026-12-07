@@ -2,6 +2,8 @@
 import hashlib
 import json
 import math
+import re
+import shutil
 import subprocess
 from pathlib import Path
 import numpy as np
@@ -18,9 +20,33 @@ def file_hash(path):
     return digest.hexdigest()
 
 def probe(path):
-    return json.loads(subprocess.check_output([
-        'ffprobe', '-v', 'error', '-show_format', '-show_streams', '-of', 'json',
-        str(path)], text=True, encoding='utf-8'))
+    if shutil.which('ffprobe'):
+        return json.loads(subprocess.check_output([
+            'ffprobe', '-v', 'error', '-show_format', '-show_streams', '-of', 'json',
+            str(path)], text=True, encoding='utf-8'))
+    return parse_info(subprocess.run(['ffmpeg', '-hide_banner', '-i', str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.PIPE).stderr.decode('utf-8', 'replace'))
+
+def parse_info(text):
+    """What ffprobe would say, read from what ffmpeg prints about a file (the bundled ffmpeg comes without ffprobe)."""
+    length = re.search(r'^  Duration: (\d+):(\d+):([\d.]+)', text, re.M)
+    if not length:
+        raise ValueError((text.strip().splitlines() or ['no output from ffmpeg'])[-1])
+    hours, minutes, seconds = length.groups()
+    streams = []
+    for kind, codec, rest in re.findall(r'^  Stream #0:\d+.*?: (Audio|Video): (\w+)(.*)$', text, re.M):
+        stream = {'codec_type': kind.lower(), 'codec_name': codec}
+        rate, layout = re.search(r'(\d+) Hz(?:, ([\w.]+(?: channels)?))?', rest), None
+        if kind == 'Audio' and rate:
+            layout = rate.group(2) or ''
+            count = {'mono': 1, 'stereo': 2, '5.1': 6, '7.1': 8}.get(layout.split('(')[0]) or (int(layout.split()[0]) if layout[:1].isdigit() and 'channels' in layout else None)
+            stream.update(sample_rate=rate.group(1), channels=count)
+        size, speed = re.search(r', (\d{2,5})x(\d{2,5})', rest), re.search(r'([\d.]+)(k?) tbr', rest)
+        if kind == 'Video' and size:
+            stream.update(width=int(size.group(1)), height=int(size.group(2)))
+            stream['r_frame_rate'] = f'{speed.group(1)}/1' if speed else None
+        streams.append(stream)
+    return {'format': {'duration': f'{int(hours) * 3600 + int(minutes) * 60 + float(seconds):.2f}'}, 'streams': streams}
 
 def windows(samples, centers, size):
     """One analysis window around each centre. The last ones may reach past the end of the song: pad with silence."""

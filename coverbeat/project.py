@@ -111,7 +111,7 @@ def plan_from_events(audio, fps, cache):
     return sections, preview, events
 
 
-def inspect_inputs(audio, cover, lyrics=None):
+def inspect_inputs(audio, cover, lyrics=None, timeline=None):
     """Check the materials before anything slow happens; problems come back as plain sentences for the agent."""
     from .engine.audio import probe
     from .lyrics.pipeline import read_text_any
@@ -143,18 +143,20 @@ def inspect_inputs(audio, cover, lyrics=None):
             problems.append(f'the lyric sheet is {encoding}, not UTF-8; it was read correctly')
         if not lines:
             raise ValueError(f'the lyric sheet {lyrics} is empty')
-        if any(re.match(r'^\[\d+:\d+', l) for l in lines[:5]):
-            problems.append('the lyric sheet has [mm:ss] timestamps: it looks like an LRC file; use --timeline for it instead')
+    if timeline:
+        from .timeline_io import read
+        segments, _, _ = read(timeline)
+        info['lyrics'] = {'lines': len(segments), 'timed': True, 'first_line': segments[0]['text']}
     info['problems'] = problems
     return info
 
 
-def create(workspace, config, name, audio, cover, lyrics=None, template=None, language=None, title=None, log=print):
+def create(workspace, config, name, audio, cover, lyrics=None, template=None, language=None, title=None, timeline=None, log=print):
     workspace = Path(workspace)
-    inputs = inspect_inputs(audio, cover, lyrics)
+    inputs = inspect_inputs(audio, cover, lyrics, timeline)
     template_id = template or config['workflow'].get('default_template', 'neon_pulse')
     template_data = json.loads(registry.template_path(template_id).read_text(encoding='utf-8-sig'))
-    instrumental = lyrics is None
+    instrumental = lyrics is None and timeline is None
     if instrumental and template_data['layout']['lyrics'].get('enabled', True):
         log(f'no lyrics given: {template_id} shows lyrics, so lyrics are switched off for this project')
     folder = workspace / 'projects' / slug(name)
@@ -173,8 +175,9 @@ def create(workspace, config, name, audio, cover, lyrics=None, template=None, la
                'timeline': 'timeline.json', 'template': template_id,
                'palette': palette, 'template_overrides': overrides,
                'instrumental': instrumental, 'preview': preview, 'sections': sections}
-    if lyrics:
-        project['lyrics_source'] = _rel(lyrics, folder)
+    if lyrics or timeline:
+        if lyrics:
+            project['lyrics_source'] = _rel(lyrics, folder)
         project['lyric_review'] = {'status': 'not_started'}
     else:
         (folder / 'timeline.json').write_text(json.dumps({'segments': []}) + '\n', encoding='utf-8')

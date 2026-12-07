@@ -4,7 +4,8 @@ import json
 import sys
 from pathlib import Path
 from . import config as cfg
-from . import registry
+from . import pip_command, registry
+from .platform import ensure_ffmpeg
 
 
 OUT = {'path': None}
@@ -68,6 +69,18 @@ def main(argv=None):
     p.add_argument('--search', action='append', default=[], help='extra folder to look for speech models (repeatable)')
     p.add_argument('--json', action='store_true')
 
+    p = sub.add_parser('skill', help='install or update the agent skill, for the agents on this machine')
+    p.add_argument('--to', help='a skills folder, e.g. .claude/skills, instead of the usual ones in the home folder')
+    p.add_argument('--overwrite', action='store_true', help='also replace a copy somebody changed')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('share', help='offer a template you made to other people, as a pull request')
+    p.add_argument('template', nargs='?')
+    p.add_argument('--submit', action='store_true', help='publish it now (after the person said yes); without this it is only checked and prepared')
+    p.add_argument('--never', action='store_true', help='do not ask about sharing templates again')
+    p.add_argument('--ask-again', action='store_true', help='undo --never')
+    p.add_argument('--json', action='store_true')
+
     p = sub.add_parser('init', help='write coverbeat.json with the answers to the first-run questions')
     p.add_argument('--language', help='default lyric language, e.g. zh or en')
     p.add_argument('--width', type=int)
@@ -94,15 +107,33 @@ def main(argv=None):
     p.add_argument('name')
     p.add_argument('--audio', required=True)
     p.add_argument('--cover', required=True)
-    p.add_argument('--lyrics', help='plain-text lyric sheet, one line per line; omit for an instrumental')
-    p.add_argument('--timeline', help='an existing timing (.json / .lrc / .srt) to use instead of speech recognition')
+    p.add_argument('--lyrics', help='lyric sheet, one line per line, or lyrics that already have times (.lrc, .srt...); omit for an instrumental')
+    p.add_argument('--timeline', help='lyrics with times (.lrc / .srt / .vtt / .ass / .json); the same as giving such a file to --lyrics')
+    p.add_argument('--shift', type=float, default=0.0, help='move timed lyrics: 0.5 = half a second later, -0.5 = earlier')
+    p.add_argument('--translation', choices=['hide', 'show'], default='hide', help='the second language of a bilingual lyric file')
     p.add_argument('--template')
     p.add_argument('--language')
     p.add_argument('--title')
     p.add_argument('--json', action='store_true')
 
-    p = sub.add_parser('lyrics', help='time the lyric sheet against the song and write a review sheet')
+    p = sub.add_parser('tap', help='time the lyrics by hand: opens a page that plays the song, press space at each line (no speech model)')
     p.add_argument('project')
+    p.add_argument('--fresh', action='store_true', help='start over, ignoring times and drafts from before')
+    p.add_argument('--no-open', action='store_true', help='only print the address, do not open a browser')
+    p.add_argument('--status', action='store_true', help='has the page been saved? (does not start anything)')
+    p.add_argument('--foreground', action='store_true', help='serve the page from this command instead of a process of its own')
+    p.add_argument('--port', type=int, default=0)
+    p.add_argument('--timeout', type=float, default=180, help='the page stops after this many minutes without use (the draft is kept)')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('shift', help='move all lyric lines of a project: coverbeat shift my_song -0.3')
+    p.add_argument('project')
+    p.add_argument('seconds', type=float, help='0.3 = later, -0.3 = earlier')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('lyrics', help='time the lyric sheet with speech recognition and write a review sheet')
+    p.add_argument('project')
+    p.add_argument('--reference', help='a timed lyric file (.lrc, .srt) of another recording, e.g. the released original: corrects the lines recognition got wrong')
     p.add_argument('--redo-asr', action='store_true')
     p.add_argument('--allow-download', action='store_true', help='the user agreed to download the speech model')
     p.add_argument('--allow-reorder', action='store_true',
@@ -119,6 +150,9 @@ def main(argv=None):
         p.add_argument('--fps', type=int)
         p.add_argument('--draft', action='store_true', help='720p, faster')
         p.add_argument('--json', action='store_true')
+        if name == 'render':
+            p.add_argument('--timing-confirmed-by-person', action='store_true',
+                           help='the person watched a preview and says the lyrics are right, although the timing check failed')
         if name == 'sample':
             p.add_argument('--start', type=float)
             p.add_argument('--duration', type=float)
@@ -173,9 +207,11 @@ def main(argv=None):
     p.add_argument('--name', help='display name')
     p.add_argument('--json', action='store_true')
 
-    p = sub.add_parser('import-timeline', help='use an existing timing (.json / .lrc / .srt) for a project')
+    p = sub.add_parser('import-timeline', help='use lyrics that already have times (.lrc / .srt / .vtt / .ass / .json) for a project')
     p.add_argument('project')
     p.add_argument('file')
+    p.add_argument('--shift', type=float, default=0.0, help='0.5 = half a second later, -0.5 = earlier')
+    p.add_argument('--translation', choices=['hide', 'show'], default='hide', help='the second language of a bilingual file')
     p.add_argument('--status', help='e.g. human_verified if the person already checked this timing')
     p.add_argument('--json', action='store_true')
 
@@ -192,6 +228,7 @@ def main(argv=None):
 
     args = parser.parse_args(_hoist_globals(sys.argv[1:] if argv is None else list(argv)))
     OUT['path'] = args.out
+    ensure_ffmpeg()
     workspace = Path(args.workspace).resolve()
     settings, _ = cfg.load(workspace)
     registry.configure(workspace, settings)
@@ -201,6 +238,19 @@ def main(argv=None):
     if args.command == 'doctor':
         from .doctor import run
         _print(run(workspace, args.search), args.json)
+    elif args.command == 'skill':
+        from .skillkit import install
+        _print(install(args.to, args.overwrite), args.json)
+    elif args.command == 'share':
+        from . import share
+        if args.never or args.ask_again:
+            _print(share.never(args.never), args.json)
+        elif not args.template:
+            raise ValueError('which template? e.g. coverbeat share my_look')
+        elif args.submit:
+            _print(share.submit(args.template, workspace, settings), args.json)
+        else:
+            _print(share.prepare(args.template, workspace, settings)[0], args.json)
     elif args.command == 'init':
         s = settings
         set_ = lambda path, value: value is not None and _set(s, path, value)
@@ -245,7 +295,13 @@ def main(argv=None):
             chosen = args.template or settings['workflow'].get('default_template', 'neon_pulse')
             if chosen not in ready:
                 raise ValueError(f'{chosen} has no 9:16 layout yet. Templates that do: ' + ', '.join(ready))
-        path, inputs = create(workspace, settings, args.name, args.audio, args.cover, args.lyrics, args.template, args.language, args.title)
+        if args.lyrics and not args.timeline:
+            from .lyrics.pipeline import read_text_any
+            from .timeline_io import is_timed
+            if is_timed(read_text_any(args.lyrics)[0]):
+                args.timeline, args.lyrics = args.lyrics, None
+        path, inputs = create(workspace, settings, args.name, args.audio, args.cover, args.lyrics, args.template, args.language, args.title,
+                              args.timeline)
         if args.aspect:
             made = json.loads(path.read_text(encoding='utf-8'))
             made['aspect'] = args.aspect
@@ -253,18 +309,30 @@ def main(argv=None):
         result = {'project': str(path), 'id': path.parent.name, 'inputs': inputs}
         if args.timeline:
             from .timeline_io import import_into
-            result['imported'] = import_into(path, args.timeline)
-        result['next'] = ('coverbeat gallery' if args.timeline or not args.lyrics else 'coverbeat gallery, then coverbeat lyrics')
+            result['imported'] = import_into(path, args.timeline, shift=args.shift, translation=args.translation)
+        result['next'] = ('coverbeat gallery' if args.timeline or not args.lyrics else
+                          'coverbeat gallery; then time the lyrics: coverbeat tap (by hand, nothing to download) or coverbeat lyrics (speech recognition)')
         _print(result, args.json)
     elif args.command == 'lyrics':
-        if not settings['asr'].get('enabled', True):
-            raise SystemExit('ASR is switched off in coverbeat.json; provide a timeline.json yourself or enable asr.')
+        from .lyrics.asr import available
+        if not settings['asr'].get('enabled', True) or not available():
+            why = 'is not installed' if settings['asr'].get('enabled', True) else 'is switched off in coverbeat.json'
+            raise ValueError(f'Speech recognition {why}. It is not needed: "coverbeat tap {args.project}" times the lyrics by hand '
+                             f'(press space at each line), "coverbeat import-timeline {args.project} <file>" uses an .lrc or .srt. '
+                             f'To install it instead: {pip_command("asr")} (1-3 GB plus a model).')
         from .lyrics.pipeline import run
         project_file = _project_file(workspace, args.project)
         timeline, issues = run(project_file, workspace, settings, redo_asr=args.redo_asr, allow_download=args.allow_download,
-                               allow_reorder=args.allow_reorder)
+                               allow_reorder=args.allow_reorder, reference=args.reference)
         review = project_file.parent / 'lyrics_review.md'
-        _print({'segments': len(timeline['segments']), 'issues': len(issues),
+        from .lyrics import quality
+        check = timeline['timing_check']
+        project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+        _print({'verdict': check['verdict'],
+                **quality.explain(check, project['id'], project.get('language') or settings.get('language', 'en'), timeline.get('reference')),
+                **({'reference': timeline['reference']} if timeline.get('reference') else {}),
+                'doubtful': [{k: d[k] for k in ('line', 'start', 'text', 'why')} for d in check['doubtful']],
+                'segments': len(timeline['segments']), 'issues': len(issues),
                 'omitted': timeline['omitted_source_lines'], 'unmatched_audio': timeline['unmatched_audio'],
                 'reorder_suggestions': timeline['reorder_suggestions'], 'asr_device': timeline['asr_device'],
                 'review': str(review)}, args.json)
@@ -272,20 +340,35 @@ def main(argv=None):
         from .render import render
         from .verify import main_check
         project_file = _project_file(workspace, args.project)
-        quality = 'draft' if args.draft else 'final'
+        look = 'draft' if args.draft else 'final'
         if args.command == 'still':
-            out = render(project_file, workspace, settings, start=args.at, still=True, quality=quality, fps=args.fps,
+            out = render(project_file, workspace, settings, start=args.at, still=True, quality=look, fps=args.fps,
                          output=args.output, overwrite=args.overwrite, template_override=args.template)
             _print({'still': str(out)}, args.json)
             return
         full = args.command == 'render'
+        from .lyrics import quality
+        from .render import load_json
+        timeline_file = project_file.parent / json.loads(project_file.read_text(encoding='utf-8-sig')).get('timeline', 'timeline.json')
+        timeline = load_json(timeline_file) if timeline_file.is_file() else {}
+        check = quality.of_timeline(timeline) if timeline else None
         out = render(project_file, workspace, settings, start=getattr(args, 'start', None), duration=getattr(args, 'duration', None),
-                     full=full, quality=quality, fps=args.fps, output=args.output, overwrite=args.overwrite,
-                     template_override=args.template)
+                     full=full, quality=look, fps=args.fps, output=args.output, overwrite=args.overwrite,
+                     template_override=args.template, timing_confirmed=getattr(args, 'timing_confirmed_by_person', False))
         manifest = json.loads(out.with_name(out.stem + '_manifest.json').read_text(encoding='utf-8'))
         sheet = out.with_name(out.stem + '_sheet.jpg')
         report = main_check(out, project_file, sheet) if full else _sample_check(out, project_file, sheet, manifest)
         report['output'] = str(out)
+        if full and report['ok']:
+            from .share import question
+            ask = question(manifest['template_config'], settings.get('language', 'en'))
+            if ask:
+                report['ask_person'] = ask
+        if not full and check and check['verdict'] != 'good':
+            project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+            report['lyric_timing'] = {'verdict': check['verdict'],
+                                      **quality.explain(check, project['id'], project.get('language') or settings.get('language', 'en'),
+                                                        timeline.get('reference'))}
         _print(report, args.json)
     elif args.command == 'gallery':
         from .gallery import templates_sheet
@@ -343,7 +426,19 @@ def main(argv=None):
                 'next': 'edit the JSON (see references/templates.md for every setting), then coverbeat sample <project> --template ' + args.new_id}, args.json)
     elif args.command == 'import-timeline':
         from .timeline_io import import_into
-        _print(import_into(_project_file(workspace, args.project), args.file, args.status), args.json)
+        _print(import_into(_project_file(workspace, args.project), args.file, args.status, args.shift, args.translation), args.json)
+    elif args.command == 'shift':
+        from .timeline_io import shift_project
+        _print(shift_project(_project_file(workspace, args.project), args.seconds), args.json)
+    elif args.command == 'tap':
+        from . import tap
+        project_file = _project_file(workspace, args.project)
+        if args.status:
+            _print(tap.status(project_file), args.json)
+        else:
+            run = tap.serve if args.foreground else tap.start
+            _print(run(project_file, workspace, fresh=args.fresh, open_browser=not args.no_open,
+                       port=args.port, minutes=args.timeout), args.json)
     elif args.command == 'selftest':
         from .selftest import run
         out = OUT['path']

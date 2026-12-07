@@ -3,15 +3,22 @@
 **One cover image + one song + a lyric sheet → a beat-reactive lyric music video.**
 用一张封面、一首歌和一份歌词，生成随节奏变化的歌词播放器视频。
 
+![Neon Pulse](docs/media/neon_pulse.webp)
+
 coverbeat detects kicks, build-ups, drops and vocal accents in the audio and lets them drive GPU visual templates —
 fluids that burst on every kick, a mosaic cover that blows apart at the drop, a festival stage, a quiet halo. Lyrics are
-timed automatically with speech recognition and shown exactly as written; a review sheet tells a person what to
-check. It ships as a Python CLI plus an **agent skill** (`skill/coverbeat/`) so an AI agent can run the whole
+shown exactly as written; their times come from an `.lrc`/`.srt` file, from **tapping the space bar along with the song**, or from
+optional speech recognition, which checks its own work and stops rather than render nonsense. No AI model has to be downloaded. It ships as a Python CLI plus an **agent skill** (`skill/coverbeat/`) so an AI agent can run the whole
 workflow: check the machine, ask the setup questions, time the lyrics, preview, render and verify.
 
-coverbeat 会从音频里检测底鼓、蓄力、drop 和人声重音，用它们驱动 GPU 视觉模板。歌词由语音识别自动定时，画面上显示的始终是用户原文，并生成复核表告诉人哪里需要听一下。项目同时提供命令行工具和 **Agent skill**，可以让 AI Agent 完成从环境检查、首次配置问答、歌词定时、样片到成片核对的整套流程。
+coverbeat 会从音频里检测底鼓、蓄力、drop 和人声重音，用它们驱动 GPU 视觉模板。画面上显示的始终是用户原文；歌词的时间可以来自现成的 LRC / SRT 文件，也可以**边听边按空格打出来**，还可以选装语音识别自动完成（会自查纠错，拿不准的句子会请你补，不会硬做）。**不下载任何模型也能做出完整的歌词视频。**项目同时提供命令行工具和 **Agent skill**，可以让 AI Agent 完成从环境检查、首次配置问答、歌词定时、样片到成片核对的整套流程。
 
 ## Templates · 模板
+
+| | |
+|---|---|
+| ![](docs/media/cover_shatter.webp) `cover_shatter` 封面碎裂 | ![](docs/media/festival_drop.webp) `festival_drop` 音乐节舞台 |
+| ![](docs/media/neon_marble.webp) `neon_marble` 霓虹流彩 | ![](docs/media/popart.webp) `popart` 波普漫画 |
 
 | id | |
 |---|---|
@@ -27,32 +34,37 @@ coverbeat 会从音频里检测底鼓、蓄力、drop 和人声重音，用它�
 | `camera_rush` | giant lyrics flying past the camera · 镜头推进大字歌词 |
 | `instrumental_vortex` | no text, for instrumentals · 纯音乐 |
 
-![templates](skill/coverbeat/assets/templates.jpg)
-
 Colours, strength of every effect, lyric size, background picture, waveform (threads of light, bars, liquid) and shape
 (16:9, or 9:16 for the neon templates) can all be changed; see `skill/coverbeat/references/templates.md`.
 颜色、各种效果的强弱、歌词大小、背景图、底部波形、横竖屏（竖屏限霓虹系列）都可以改。
 
 Make your own: `coverbeat template-copy neon_pulse my_look`, then edit `<workspace>/templates/my_look.json` —
-see `skill/coverbeat/references/extending.md`.
+see `skill/coverbeat/references/extending.md`. Made a nice one? `coverbeat share my_look` offers it to everybody ([contributing](CONTRIBUTING.md)).
+做出了好看的模板，可以用 `coverbeat share` 分享给所有人，说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## Install · 安装
 
+**With an agent · 让 Agent 来装**（Claude Code、Codex 等）。Send it this · 把这句话发给它：
+
+> 帮我安装 coverbeat：先 `pip install https://github.com/CalledDirtyPill/coverbeat/archive/refs/heads/main.zip`，再运行 `coverbeat skill`，然后按它给出的 SKILL.md 带我做一个音乐视频。
+
+**By hand · 自己装**
+
 ```bash
-pip install "coverbeat[all] @ git+https://github.com/CalledDirtyPill/coverbeat"        # or from this folder: pip install -e ".[all]"
+pip install https://github.com/CalledDirtyPill/coverbeat/archive/refs/heads/main.zip
+coverbeat skill        # for agents; skip it if you use none · 给 Agent 用，不用 Agent 可跳过
+coverbeat selftest     # about 20 s: can this computer make videos? · 约 20 秒，测试这台电脑能不能用
 ```
 
-Needs Python 3.9+, ffmpeg on PATH and OpenGL 3.3 (Windows, macOS, Linux). Lyric timing additionally downloads a
-Whisper model on first use, only with your consent. Details: `skill/coverbeat/references/setup.md`.
+Needs Python 3.9+ and an OpenGL 3.3 graphics card; ffmpeg comes along, git is not needed. In mainland China add
+`-i https://pypi.tuna.tsinghua.edu.cn/simple`. For automatic lyric recognition install `"coverbeat[all] @ <the same address>"` instead (1–3 GB, plus a
+0.5–3 GB Whisper model, downloaded only with your consent). Details: `skill/coverbeat/references/setup.md`.
 
-需要 Python 3.9+、ffmpeg 和 OpenGL 3.3，支持 Windows / macOS / Linux。歌词定时首次使用时需要下载识别模型，只有在你同意后才会下载。
+需要 Python 3.9+ 和支持 OpenGL 3.3 的显卡；ffmpeg 会自动带上，不需要 git。国内安装请在后面加 `-i https://pypi.tuna.tsinghua.edu.cn/simple`；连不上 GitHub 时，用浏览器下载上面的 zip，再 `pip install` 这个文件。想让歌词全自动定时，改装 `"coverbeat[all] @ <同一个地址>"`（1–3 GB，另需 0.5–3 GB 的识别模型，只有在你同意后才会下载）。
 
-## Use with an agent · 配合 Agent 使用
-
-Copy `skill/coverbeat` into your agent's skills folder (for Claude Code: `~/.claude/skills/coverbeat` or
-`<project>/.claude/skills/coverbeat`), then ask for a music video. The agent starts with `coverbeat doctor`.
-
-把 `skill/coverbeat` 复制到 Agent 的 skills 目录（Claude Code 为 `~/.claude/skills/coverbeat`），然后直接说"帮我给这首歌做个视频"。
+> **Tested only on Windows with an NVIDIA graphics card.** macOS, Linux, AMD / Intel and integrated graphics may work, but have not been tried.
+>
+> **目前只在带 NVIDIA 独立显卡的 Windows 上跑过。** macOS、Linux、AMD / Intel 显卡和核显也许能用，但没有测试过。
 
 ## Use by hand · 手动使用
 
@@ -60,8 +72,10 @@ Copy `skill/coverbeat` into your agent's skills folder (for Claude Code: `~/.cla
 coverbeat doctor                      # what works on this machine
 coverbeat init --language zh          # writes coverbeat.json in the current folder
 coverbeat templates
-coverbeat new "My Song" --audio song.mp3 --cover cover.png --lyrics lyrics.txt --template neon_pulse
-coverbeat lyrics "My_Song"            # then read projects/My_Song/lyrics_review.md
+coverbeat new "My Song" --audio song.mp3 --cover cover.png --lyrics lyrics.txt --template neon_pulse   # or lyrics.lrc / .srt
+coverbeat tap "My_Song"               # time the lyrics: press space at each line, click a line to fine-tune; saves an .lrc (not needed if you have one)
+# coverbeat lyrics "My_Song"          # or automatically, if coverbeat[all] is installed; then read projects/My_Song/lyrics_review.md
+# coverbeat shift "My_Song" -0.3      # all lyrics 0.3 s earlier
 coverbeat gallery "My_Song"           # every template on your cover and song, one labelled picture
 coverbeat colors "My_Song" --preview  # every colour preset; apply with --preset ice / --primary "#33ccff"
 coverbeat tune "My_Song" shake=0.4 fluid_amount=1.5   # weaker shake, more ink; run without changes to list every knob

@@ -72,3 +72,12 @@ coverbeat still <project> --template <id> --at <seconds> --draft
 coverbeat sample <project> --template <id> --draft
 coverbeat selftest              # every installed template renders one frame
 ```
+
+## Sharing a template
+
+`coverbeat share <id> --json` checks it, writes exactly what would become public to `<workspace>/share/<id>/` (the JSON and a picture on a made-up
+song and cover) and says in `do_next` how to go on; `--submit` opens the pull request with the person's own `gh` login. It covers templates that are
+a JSON file only. Templates with shaders or Python go by hand: see CONTRIBUTING.md in the repository.
+
+After a full render with a template of their own, `coverbeat render` asks once (`ask_person`). "Don't ask again" is
+`coverbeat share --never`; it is kept in `~/.coverbeat/settings.json`, so it outlives updates of this skill. Never edit the skill for it.
