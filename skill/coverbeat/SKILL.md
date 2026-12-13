@@ -57,6 +57,7 @@ When `config_file` is false, ask these **in one message**, offering the defaults
 | Output size and frame rate | `--width --height --fps` | 1920×1080, 30 |
 | Show a ♪ during the intro and instrumental breaks? | `--gap-labels on/off` | on |
 | Always make a short preview before the full video? | `--sample-first on/off` | on |
+| A small coverbeat badge in the bottom-right corner of the videos? | `--badge on/off` | none: let them choose |
 
 Do not ask about speech recognition or models here: it may never be needed (section 3, step 4).
 
@@ -77,6 +78,8 @@ into `<workspace>/fonts/`, or give you a font path (`--font`, `--font-bold`).
    rendered in the other shape any time by adding `--aspect` to `sample` or `render`; lyric timing is shared.
    Report `inputs` in plain words: length, cover size, number of lyric lines, how many drops were found, and every
    sentence in `inputs.problems` (non-square cover, small cover, GBK text...).
+   **Cover not square** → the result has `ask_person`: run its `first` command, send the picture (whole / cropped / squashed, side by
+   side), ask its `question`, and run the command of their answer. Never resize, crop or squash the cover file yourself, before or after.
 2. **Let the person choose a template from pictures — right away, before any slow step.** Run
    `coverbeat gallery <id> --json --out gallery.json` and send them the image: every template on *their* cover and song,
    labelled, with their first lyric lines as placeholders. Suggest one with a reason from
@@ -130,7 +133,8 @@ into `<workspace>/fonts/`, or give you a font path (`--font`, `--font-bold`).
      is cached). Settle this before the full render — otherwise that stretch of the video has no lyrics.
    - If the run printed that the GPU's CUDA libraries are missing, it already finished on the CPU; pass the message on
      (how to enable the GPU, or set `asr.device` to `cpu`), do not rerun.
-5. **Preview**: `coverbeat sample <id> --json --out sample.json`. If the result has `lyric_timing`, do its `do_next` first. Open the contact sheet (`contact_sheet`) yourself
+5. **Preview**: `coverbeat sample <id> --json --out sample.json`. If the result has `lyric_timing`, do its `do_next` first. If it has
+   `ask_person` (the badge was never settled), end your message with its `question` and run the command of their answer. Open the contact sheet (`contact_sheet`) yourself
    first: artwork complete, lyrics readable, nothing blown out. Send the video, say what to look for, and wait for
    approval (unless they asked for the full video straight away and `sample_first` is off).
 6. **Adjust if asked**, and when you send the preview say what can be adjusted: colours (step 3, two to eight of them), how
@@ -153,7 +157,7 @@ into `<workspace>/fonts/`, or give you a font path (`--font`, `--font-bold`).
 
 - The music is never changed: no trimming, speed, pitch, volume or added sounds.
 - Display the person's lyric text. Recognition output is evidence for timing, not text to show.
-- The artwork is never cropped. (Cover Shatter breaks it into tiles for ~2 s at each drop; say so when suggesting it.)
+- The artwork is never cropped or stretched unless the person chose so with `coverbeat cover`. (Cover Shatter breaks it into tiles for ~2 s at each drop; say so when suggesting it.)
 - Never download models, install software or overwrite the person's files without asking.
 - Never claim the lyrics are reviewed, or the video is checked beyond what you actually checked.
 

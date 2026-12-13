@@ -150,6 +150,30 @@ def templates_sheet(project_file, workspace, config, out=None, width=480, log=pr
     return _sheet(tiles, labels, out, config=config, workspace=workspace)
 
 
+def cover_sheet(project_file, workspace, config, out=None, width=480, log=print):
+    """The three ways of making the cover square, in the project's own template."""
+    from .cover import FITS, LABELS
+    project_file = Path(project_file)
+    project = _load(project_file)
+    _, moment = _moment(project, project_file.parent, workspace)
+    temp, _ = _temp_project(project_file, workspace, moment)
+    language = 'zh' if (project.get('language') or config.get('language', 'en')).startswith('zh') else 'en'
+    tiles, labels = [], []
+    for fit in FITS:
+        data = json.loads(temp.read_text(encoding='utf-8'))
+        data['cover_fit'] = dict(project.get('cover_fit') or {}, fit=fit)
+        temp.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        still = temp.parent / f'cover_{fit}.png'
+        render(temp, workspace, config, start=moment, still=True, quality='draft', output=still, overwrite=True, log=lambda *_: None)
+        image = Image.open(still).convert('RGB')
+        tiles.append(image.resize((width, int(width * image.height / image.width)) if image.width > image.height else (360, 640)))
+        labels.append(f'{fit}  {LABELS[language][fit].split("（")[0].split(" (")[0]}')
+        log(f'rendered {fit}')
+    out = Path(out or Path(workspace) / config.get('output_dir', 'output') / f"{project['id']}_cover.jpg")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    return _sheet(tiles, labels, out, columns=3, config=config, workspace=workspace)
+
+
 def palettes_sheet(project_file, workspace, config, template=None, out=None, width=480, log=print):
     project_file = Path(project_file)
     project = _load(project_file)

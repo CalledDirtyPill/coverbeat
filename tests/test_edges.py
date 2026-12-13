@@ -300,7 +300,34 @@ def test_projects():
         assert len({tuple(encoder_args(name, s)) for s in ('high', 'medium', 'small')}) == 3
 
 
+def test_cover_and_badge():
+    from coverbeat.cover import make_square, prepared, question
+    from coverbeat.engine.badge import Badge
+    wide = Image.new('RGB', (1600, 900), (255, 0, 0))
+    wide.paste((0, 0, 255), (0, 0, 100, 900))                    # a blue stripe on the left edge
+    blue = lambda im: int((np.asarray(im)[..., 2] > 200).sum())
+    whole, crop, squash = (make_square(wide, f) for f in ('whole', 'crop', 'squash'))
+    assert whole.size == squash.size == (1600, 1600) and crop.size == (900, 900)
+    assert blue(whole) > 0 and blue(crop) == 0 and blue(make_square(wide, 'crop', (0, .5))) > 0
+    with tempfile.TemporaryDirectory() as tmp:
+        square, path = Path(tmp) / 'square.png', Path(tmp) / 'wide.png'
+        Image.new('RGB', (1000, 1000)).save(square)
+        wide.save(path)
+        assert prepared(square, None, tmp) == square              # a square cover is used as it is
+        made = prepared(path, {'fit': 'crop'}, Path(tmp) / 'work')
+        assert Image.open(made).size == (900, 900) and prepared(path, {'fit': 'crop'}, Path(tmp) / 'work') == made
+        assert Image.open(path).size == (1600, 900)                # the person's file is never changed
+    assert len(question('x', 1600, 900, 'zh')['answers']) == 3
+    spectrum = np.random.default_rng(1).random((300, 72)).astype(np.float32)
+    badge = Badge((1920, 1080), {'primary': [1, 0, .5], 'secondary': [0, .6, 1]}, find_fonts()[1], spectrum)
+    frame = bytes(1920 * 1080 * 3)
+    out = np.frombuffer(badge.apply(frame, (1920, 1080), spectrum[:3]), dtype=np.uint8).reshape(1080, 1920, 3)
+    lit = np.argwhere(out.max(axis=2) > 0)
+    assert lit[:, 0].min() > 980 and lit[:, 1].min() > 1650         # bottom right, and nowhere else
+
+
 if __name__ == '__main__':
+    test_cover_and_badge()
     test_languages()
     test_projects()
     test_install()

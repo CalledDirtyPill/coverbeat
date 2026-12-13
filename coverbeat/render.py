@@ -16,7 +16,7 @@ from .engine.subtitles import write_subtitles
 from .engine.text import undrawable
 from .platform import FONT_HELP, QUALITIES, encoder_args, find_fonts, other_fonts, pick_encoder
 
-ENGINE_VERSION = '0.3.1'
+ENGINE_VERSION = '0.3.2'
 PACKAGE = Path(__file__).resolve().parent
 
 
@@ -122,6 +122,9 @@ def load_project(project_file, template_override=None, config=None):
     project['id'] = project_id(pp, project)
     for key in ['audio', 'cover', 'timeline']:
         project[key + '_path'] = str((pp.parent / project[key]).resolve())
+    from .cover import prepared
+    if Path(project['cover_path']).is_file():
+        project['cover_path'] = str(prepared(project['cover_path'], project.get('cover_fit'), pp.parent / 'cover_work'))
     tp = registry.template_path(template_override or project['template'])
     base = load_json(tp)
     portrait = base.pop('portrait', None)
@@ -171,7 +174,7 @@ def effective_overrides(project, base):
 
 
 def render(project_file, workspace, config, start=None, duration=None, full=False, still=False, quality='final',
-           fps=None, output=None, overwrite=False, template_override=None, timing_confirmed=False, file_size=None, log=print):
+           fps=None, output=None, overwrite=False, template_override=None, timing_confirmed=False, file_size=None, badge=None, log=print):
     pp, project, tp, template = load_project(project_file, template_override, config)
     if not Path(project['timeline_path']).is_file():
         raise ValueError(f'the lyrics of {project["id"]} have no times yet. Either: coverbeat import-timeline (an .lrc or .srt file), '
@@ -251,6 +254,11 @@ def render(project_file, workspace, config, start=None, duration=None, full=Fals
     began = clock.perf_counter()
     renderer = registry.renderer_class(template)(project, template, timeline['segments'], size, fps, quality)
     log(f'GPU: {renderer.gpu}')
+    if badge is None:
+        badge = bool(config.get('badge')) and not still
+    if badge:
+        from .engine.badge import Badge
+        badge = Badge(size, template['palette'], bold or regular, data['spectrum'])
     for index in range(start_frame):   # stateful fluids pre-roll so a preview matches the full render
         t = index / fps
         renderer.fluid.step(t, features_at(data, t, fps), section_intensity(project, t))
@@ -281,6 +289,8 @@ def render(project_file, workspace, config, start=None, duration=None, full=Fals
             renderer.fluid.step(t, features, intensity)
             rgb = renderer.frame(t, features, intensity, features_at(data, t - 1 / fps, fps),
                                  section_intensity(project, t - 1 / fps))
+            if badge:
+                rgb = badge.apply(rgb, size, [features_at(data, t - k / fps, fps)['spectrum'] for k in range(3)])
             if still:
                 Image.frombytes('RGB', size, rgb).save(temp)
             else:
@@ -310,7 +320,7 @@ def render(project_file, workspace, config, start=None, duration=None, full=Fals
                 'inputs': {str(p): fingerprints[str(p)] for p in input_paths},
                 'lyric_review_status': project.get('lyric_review', {}).get('status', timeline.get('status', 'unspecified')),
                 'render': {'start': start, 'duration': actual_duration, 'frames': frame_count, 'fps': fps, 'size': size,
-                           'quality': quality, 'gpu': renderer.gpu, 'encoder': None if still else encoder_name, 'file_size': file_size,
+                           'quality': quality, 'gpu': renderer.gpu, 'encoder': None if still else encoder_name, 'file_size': file_size, 'badge': bool(badge),
                            'warmup_seconds': round(warmup, 2), 'render_seconds': round(clock.perf_counter() - render_began, 2)},
                 'output': str(output)}
     if not still:

@@ -96,6 +96,7 @@ def main(argv=None):
     p.add_argument('--asr-device', choices=['auto', 'cuda', 'cpu'])
     p.add_argument('--asr-model-path', help='use a faster-whisper model folder already on disk (from doctor found_models)')
     p.add_argument('--mismatch-policy', choices=['ask', 'keep_user_text'])
+    p.add_argument('--badge', choices=['on', 'off'], help='a small coverbeat badge in the bottom right corner of the videos')
     p.add_argument('--gap-labels', choices=['on', 'off'], help='show a ♪ during the intro, instrumental breaks and outro')
     p.add_argument('--default-template')
     p.add_argument('--sample-first', choices=['on', 'off'])
@@ -103,6 +104,13 @@ def main(argv=None):
     p.add_argument('--json', action='store_true')
 
     p = sub.add_parser('templates', help='list templates')
+    p.add_argument('--json', action='store_true')
+
+    p = sub.add_parser('cover', help='how a cover that is not square becomes square: whole, crop or squash')
+    p.add_argument('project')
+    p.add_argument('--fit', choices=['whole', 'crop', 'squash'], help='whole: all of it, gaps filled with a blurred copy; crop: cut to a square; squash: pressed into a square')
+    p.add_argument('--position', type=float, nargs=2, metavar=('X', 'Y'), help='crop: which part stays (0 0 = top left, 0.5 0.5 = middle)')
+    p.add_argument('--preview', action='store_true', help='one picture of the three ways, in the project template')
     p.add_argument('--json', action='store_true')
 
     p = sub.add_parser('template', help='show or change the template of a project: coverbeat template my_song neon_marble')
@@ -158,6 +166,7 @@ def main(argv=None):
         p.add_argument('--overwrite', action='store_true')
         p.add_argument('--fps', type=int)
         p.add_argument('--draft', action='store_true', help='720p, faster')
+        p.add_argument('--badge', choices=['on', 'off'], help='the coverbeat badge, for this run only (default: as in coverbeat.json)')
         if name != 'still':
             p.add_argument('--quality', choices=QUALITIES, help='file size: high (about 150 MB a minute), medium or small')
         p.add_argument('--json', action='store_true')
@@ -281,6 +290,7 @@ def main(argv=None):
             if not (folder / 'model.bin').is_file():
                 raise SystemExit(f'{folder} does not hold a faster-whisper model (model.bin missing)')
             set_('asr.model', str(folder))
+        set_('badge', None if args.badge is None else args.badge == 'on')
         set_('lyrics.mismatch_policy', args.mismatch_policy)
         set_('lyrics.show_gap_labels', None if args.gap_labels is None else args.gap_labels == 'on')
         set_('workflow.default_template', args.default_template)
@@ -300,6 +310,24 @@ def main(argv=None):
         else:
             for r in rows:
                 print(f"{r['id']:<20} {r['name_en'] or r['name']:<20} [{', '.join(r['aspects'])}]  {r['description']}")
+    elif args.command == 'cover':
+        project_file = _project_file(workspace, args.project)
+        if args.preview:
+            from .gallery import cover_sheet
+            _print({'picture': str(cover_sheet(project_file, workspace, settings)), 'next': 'show it and ask; then coverbeat cover <project> --fit ...'}, args.json)
+            return
+        if args.position and not all(0 <= v <= 1 for v in args.position):
+            raise ValueError('position must be two numbers between 0 and 1')
+
+        def change(p):
+            choice = dict(p.get('cover_fit') or {})
+            if args.fit:
+                choice['fit'] = args.fit
+            if args.position:
+                choice['position'] = args.position
+            p['cover_fit'] = choice
+        project = cfg.edit_project(project_file, change) if args.fit or args.position else json.loads(project_file.read_text(encoding='utf-8-sig'))
+        _print({'cover_fit': project.get('cover_fit') or {'fit': 'whole'}, 'next': 'coverbeat sample to see it'}, args.json)
     elif args.command == 'template':
         _template(args, workspace, settings)
     elif args.command == 'new':
@@ -319,6 +347,10 @@ def main(argv=None):
         if args.aspect:
             cfg.edit_project(path, lambda p: p.update(aspect=args.aspect))
         result = {'project': str(path), 'id': path.parent.name, 'inputs': inputs}
+        if not inputs['cover'].get('square', True):
+            from .cover import question
+            result['ask_person'] = question(path.parent.name, inputs['cover']['width'], inputs['cover']['height'],
+                                            args.language or settings.get('language', 'en'))
         if args.timeline:
             from .timeline_io import import_into
             result['imported'] = import_into(path, args.timeline, shift=args.shift, translation=args.translation)
@@ -355,7 +387,8 @@ def main(argv=None):
         look = 'draft' if args.draft else 'final'
         if args.command == 'still':
             out = render(project_file, workspace, settings, start=args.at, still=True, quality=look, fps=args.fps,
-                         output=args.output, overwrite=args.overwrite, template_override=args.template)
+                         output=args.output, overwrite=args.overwrite, template_override=args.template,
+                         badge=None if args.badge is None else args.badge == 'on')
             _print({'still': str(out)}, args.json)
             return
         full = args.command == 'render'
@@ -367,7 +400,7 @@ def main(argv=None):
         out = render(project_file, workspace, settings, start=getattr(args, 'start', None), duration=getattr(args, 'duration', None),
                      full=full, quality=look, fps=args.fps, output=args.output, overwrite=args.overwrite,
                      template_override=args.template, timing_confirmed=getattr(args, 'timing_confirmed_by_person', False),
-                     file_size=args.quality)
+                     file_size=args.quality, badge=None if args.badge is None else args.badge == 'on')
         manifest = json.loads(out.with_name(out.stem + '_manifest.json').read_text(encoding='utf-8'))
         sheet = out.with_name(out.stem + '_sheet.jpg')
         report = main_check(out, project_file, sheet) if full else _sample_check(out, project_file, sheet, manifest)
@@ -380,6 +413,8 @@ def main(argv=None):
             ask = question(manifest['template_config'], settings.get('language', 'en'))
             if ask:
                 report['ask_person'] = ask
+        if not full and settings.get('badge') is None and args.badge is None:
+            report['ask_person'] = _badge_question(settings.get('language', 'en'))
         if not full and check and check['verdict'] != 'good':
             project = json.loads(project_file.read_text(encoding='utf-8-sig'))
             report['lyric_timing'] = {'verdict': check['verdict'],
@@ -484,6 +519,18 @@ def main(argv=None):
 
 def _save_project(path, project):
     cfg.edit_project(path, lambda p: (p.clear(), p.update(project)))
+
+
+def _badge_question(language):
+    if language.startswith('zh'):
+        text = '要不要在视频右下角加一个小小的 coverbeat 角标？能让别人知道这是用什么做的，也可以不加。'
+        answers = ['加上', '不加']
+    else:
+        text = 'Would you like a small coverbeat badge in the bottom right corner of your videos? It tells people what made them; it is up to you.'
+        answers = ['Yes, add it', 'No, thanks']
+    return {'when': 'with the preview, as the last thing in that message', 'question': text,
+            'answers': {answers[0]: 'coverbeat init --badge on   (then: coverbeat sample again, so they see it)', answers[1]: 'coverbeat init --badge off'},
+            'until_then': 'no badge'}
 
 
 def _template(args, workspace, settings):

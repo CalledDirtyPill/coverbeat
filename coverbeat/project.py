@@ -128,9 +128,13 @@ def inspect_inputs(audio, cover, lyrics=None, timeline=None):
     try:
         with Image.open(cover) as image:
             w, h = image.size
+            if image.getexif().get(0x0112) in (5, 6, 7, 8):     # a phone photo taken upright
+                w, h = h, w
         info['cover'] = {'width': w, 'height': h}
-        if abs(w - h) > .03 * max(w, h):
-            problems.append(f'the cover is {w}x{h}, not square: templates show it whole inside a square, with empty bands')
+        from .cover import is_square
+        info['cover']['square'] = is_square(w, h)
+        if not info['cover']['square']:
+            problems.append(f'the cover is {w}x{h}, not square: until the person chooses, it is shown whole with a blurred fill (see ask_person)')
         if min(w, h) < 600:
             problems.append(f'the cover is small ({w}x{h}); it will look soft at 1080p (1000 px or more is best)')
     except Exception as exc:
