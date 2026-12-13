@@ -104,6 +104,11 @@ class FlowRenderer(FestivalRenderer):
     SHADER = 'flow.frag'
 
 
+class VinylRenderer(FestivalRenderer):
+    BLOCK = 'vinyl'
+    SHADER = 'vinyl.frag'
+
+
 class PopArtRenderer(FestivalRenderer):
     BLOCK = 'popart'
     SHADER = 'popart.frag'

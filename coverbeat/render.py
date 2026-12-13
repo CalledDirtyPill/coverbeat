@@ -16,7 +16,7 @@ from .engine.subtitles import write_subtitles
 from .engine.text import undrawable
 from .platform import FONT_HELP, QUALITIES, encoder_args, find_fonts, other_fonts, pick_encoder
 
-ENGINE_VERSION = '0.3.2'
+ENGINE_VERSION = '0.3.3'
 PACKAGE = Path(__file__).resolve().parent
 
 
@@ -154,7 +154,7 @@ def load_project(project_file, template_override=None, config=None):
     return pp, project, tp, template
 
 
-RENDERER_BLOCKS = {'festival', 'pulse', 'shatter', 'popart', 'flow', 'marble'}
+RENDERER_BLOCKS = {'festival', 'pulse', 'shatter', 'popart', 'flow', 'vinyl', 'marble'}
 
 
 def _deep(a, b):
@@ -255,7 +255,7 @@ def render(project_file, workspace, config, start=None, duration=None, full=Fals
     renderer = registry.renderer_class(template)(project, template, timeline['segments'], size, fps, quality)
     log(f'GPU: {renderer.gpu}')
     if badge is None:
-        badge = bool(config.get('badge')) and not still
+        badge = config.get('badge') is not False and not still
     if badge:
         from .engine.badge import Badge
         badge = Badge(size, data['spectrum'])

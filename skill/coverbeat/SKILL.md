@@ -57,7 +57,7 @@ When `config_file` is false, ask these **in one message**, offering the defaults
 | Output size and frame rate | `--width --height --fps` | 1920×1080, 30 |
 | Show a ♪ during the intro and instrumental breaks? | `--gap-labels on/off` | on |
 | Always make a short preview before the full video? | `--sample-first on/off` | on |
-| A small coverbeat badge in the bottom-right corner of the videos? | `--badge on/off` | none: let them choose |
+| Keep the small coverbeat badge in a corner of the videos? | `--badge on/off` | on |
 
 Do not ask about speech recognition or models here: it may never be needed (section 3, step 4).
 
@@ -134,7 +134,7 @@ into `<workspace>/fonts/`, or give you a font path (`--font`, `--font-bold`).
    - If the run printed that the GPU's CUDA libraries are missing, it already finished on the CPU; pass the message on
      (how to enable the GPU, or set `asr.device` to `cpu`), do not rerun.
 5. **Preview**: `coverbeat sample <id> --json --out sample.json`. If the result has `lyric_timing`, do its `do_next` first. If it has
-   `ask_person` (the badge was never settled), end your message with its `question` and run the command of their answer. Open the contact sheet (`contact_sheet`) yourself
+   `badge`, pass on its `say_to_person` in one line when you send the preview, and run the command matching their answer. Open the contact sheet (`contact_sheet`) yourself
    first: artwork complete, lyrics readable, nothing blown out. Send the video, say what to look for, and wait for
    approval (unless they asked for the full video straight away and `sample_first` is off).
 6. **Adjust if asked**, and when you send the preview say what can be adjusted: colours (step 3, two to eight of them), how

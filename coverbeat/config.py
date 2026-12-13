@@ -26,7 +26,7 @@ DEFAULTS = {
         'labels': None,               # override, e.g. {"intro": "", "gap": "", "outro": ""}
     },
     'workflow': {'sample_first': True, 'sample_seconds': 10, 'default_template': 'neon_pulse'},
-    'badge': None,                    # the small coverbeat badge in a corner: None = not asked yet (then off), True, False
+    'badge': None,                    # the small coverbeat badge in a corner: None = never chosen (then on), True, False
     'mirror': 'none',                 # none | cn (cn: models via hf-mirror.com; agents use a domestic pip index)
     'output_dir': 'output',
     'extra_templates': [],

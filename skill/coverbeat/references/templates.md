@@ -13,6 +13,7 @@ Every template takes the project's `palette` automatically, so any project can t
 | `neon_impact` | Same layout, classic looping fluid jets, punchy camera on beats. | Safe all-rounder; songs without clear drops. |
 | `cover_shatter` | Artwork is a 3D tile mosaic: cracks and leaks light on kicks, shakes apart on build-ups, blows apart at drops and flies back; glass-brick wall and shards around it. | Songs with strong drops and an artwork that survives being broken up for ~2 s. |
 | `flow_gradient` | Calm and polished: a slowly flowing colour field grown from the artwork itself, artwork left with a soft shadow, big lyrics right with the sung line bright and its neighbours dimmed and softly blurred. Beats breathe, drops lift the light; no flashing or shaking. | Ballads, pop, anything that should feel premium; the safest choice when unsure. |
+| `vinyl_spin` | The artwork is a record sleeve; a vinyl record slides half out of it, spinning, the artwork again on its label. The grooves glow as a spectrum under a moving sheen; each drop gives the record a DJ backspin and sends a ring of light out. Big lyrics right. | Pop, ballads, R&B, hip-hop, retro, remakes of old songs; warm and classic, a little livelier than Flow Gradient. |
 | `popart` | Flat comic colours, halftone dots, sunburst rays; kicks throw speed lines, vocal accents pop comic bursts; each drop turns the artwork into a Warhol grid (2×2, then 3×3) of recoloured copies that change colour on every kick. Lyrics in comic caption boxes. | Funny, bouncy, absurd songs; covers of any kind (every copy is the whole artwork). |
 | `festival_drop` | Main stage: lasers, mirror floor, light threads, bokeh, sparks; drops bring flash, shockwave, confetti, CO2. | EDM, dance, anything that wants maximum energy. |
 | `halo_pulse` | Near-black, hairline spectrum halo, gold dust; drops are one crisp ring and a glint. | Elegant but still reactive; slower or emotional songs with a beat. |
@@ -33,13 +34,14 @@ People take the picture they are shown as fixed, so say this when you introduce 
 | `gold_vortex`, `instrumental_vortex` | yes | yes | yes | – | – |
 | `cover_shatter`, `camera_rush` | yes | – | yes | – | – |
 | `flow_gradient`, `popart`, `festival_drop`, `halo_pulse` | yes | – | – | – | – |
+| `vinyl_spin` | yes | – | – | – | yes |
 
 On every template: how strong its effects are (`coverbeat tune <id>` lists what it has: shake, zoom, glow, fluid...),
 and lyric size and position where it shows lyrics.
 
 ## Vertical video (9:16)
 
-`--aspect 9:16` on any command renders 1080×1920; on `new` the project keeps it. Currently `neon_pulse`, `neon_marble` and `neon_impact`
+`--aspect 9:16` on any command renders 1080×1920; on `new` the project keeps it. Currently `neon_pulse`, `neon_marble`, `neon_impact` and `vinyl_spin`
 (`coverbeat templates` lists the shapes of each). The artwork sits above, lyrics below, and the parts the apps cover
 (top bar, right-hand buttons, caption) are left free of text. Output names get `_9x16`, so both shapes can live side by side.
 Layout tweaks made with `coverbeat tune <id> layout...=... --aspect 9:16` apply to the vertical version only.

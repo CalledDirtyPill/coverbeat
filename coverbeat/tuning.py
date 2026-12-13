@@ -8,7 +8,7 @@ import copy
 import json
 from .registry import renderer_name
 
-BLOCKS = ('pulse', 'marble', 'shatter', 'festival', 'popart', 'flow')
+BLOCKS = ('pulse', 'marble', 'shatter', 'festival', 'popart', 'flow', 'vinyl')
 
 # layout.spectrum_style, in the order spectrum.glsl numbers them
 WAVEFORMS = {'line': '折线', 'silk': '丝线光带', 'bars': '音柱', 'liquid': '液面', 'none': '不显示'}
@@ -28,8 +28,8 @@ KNOBS = {
     'glow':         ('辉光', 'bloom around bright areas', ['effects.bloom'], []),
     'color_split':  ('色差', 'red/blue fringes on hits', ['effects.chromatic_pixels'], []),
     'particles':    ('粒子', 'sparks, dust, confetti, shards',
-                     ['effects.particles', 'festival.spark_gain', 'festival.confetti_gain', 'festival.bokeh_gain', 'shatter.shards'], []),
-    'flash':        ('闪光', 'flashes on drops', ['festival.flash_gain', 'festival.strobe_gain', 'flow.drop_glow'], []),
+                     ['effects.particles', 'festival.spark_gain', 'festival.confetti_gain', 'festival.bokeh_gain', 'shatter.shards', 'vinyl.dust'], []),
+    'flash':        ('闪光', 'flashes on drops', ['festival.flash_gain', 'festival.strobe_gain', 'flow.drop_glow', 'vinyl.ring'], []),
     'fluid_force':  ('流体力度', 'how hard the fluid is pushed, everywhere',
                      ['fluid.force', 'pulse.kick_burst', 'pulse.jet', 'pulse.drop_burst', 'pulse.chop_jet'], []),
     'fluid_amount': ('流体浓度', 'how much ink is released', ['fluid.dye', 'pulse.kick_dye', 'pulse.drop_dye'], []),

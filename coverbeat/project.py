@@ -72,7 +72,7 @@ def overrides_for(template, palette):
     out = {'palette': {k: palette[k] for k in ('primary', 'secondary', 'background')}}
     colours = [palette['primary'], palette['secondary']] + list(palette.get('accents', []))
     mix = palette.get('mix', 'drop')
-    for block in ('festival', 'popart', 'flow'):
+    for block in ('festival', 'popart', 'flow', 'vinyl'):
         if block in template:
             out[block] = {'colors': colours}
     if 'marble' in template:

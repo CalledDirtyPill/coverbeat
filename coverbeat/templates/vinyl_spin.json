@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "name": "黑胶唱片",
+  "name_en": "Vinyl Spin",
+  "description": "The artwork is the record sleeve and a vinyl record slides half out of it, spinning, with the artwork again on its label. The grooves glow as a spectrum (bass inside, treble at the rim) under a moving sheen; kicks brighten it, each drop gives the record a DJ backspin and sends a ring of light out. Artwork's own colours, blurred, behind; big lyrics on the right. Warm and classic: pop, ballads, R&B, hip-hop, retro, and remakes of old songs.",
+  "renderer": "vinyl",
+  "mode": 1,
+  "seed": 33,
+  "palette": {
+    "primary": [
+      1.0,
+      0.62,
+      0.32
+    ],
+    "secondary": [
+      0.95,
+      0.35,
+      0.6
+    ],
+    "background": [
+      0.012,
+      0.01,
+      0.014
+    ]
+  },
+  "layout": {
+    "cover_center": [
+      0.2,
+      0.48
+    ],
+    "cover_size": 0.5,
+    "lyrics": {
+      "center": [
+        0.765,
+        0.47
+      ],
+      "width": 0.39,
+      "font_size": 78,
+      "align": "left",
+      "next_line": true,
+      "previous_line": true,
+      "viewport": [
+        0.54,
+        0.12,
+        0.43,
+        0.76
+      ],
+      "scroll_duration": 0.55,
+      "scroll_lead": 0.5,
+      "neighbor_scale": 0.82,
+      "row_gap": 38,
+      "edge_fade": 60,
+      "balanced_lines": true,
+      "neighbor_blur": 2.2,
+      "style": {
+        "fill": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "stroke_width": 0,
+        "shadow": false
+      }
+    },
+    "title": {
+      "position": [
+        0.2,
+        0.83
+      ],
+      "font_size": 30,
+      "align": "center"
+    }
+  },
+  "fluid": {
+    "resolution": [
+      512,
+      288
+    ],
+    "pressure_iterations": 24,
+    "vorticity": 25,
+    "velocity_decay": 0.35,
+    "dye_decay": 0.4,
+    "force": 70,
+    "dye": 5.0
+  },
+  "effects": {
+    "shake_pixels": 0,
+    "rotation_degrees": 0,
+    "zoom": 0.006,
+    "motion_blur": 0.15,
+    "bloom": 0.3,
+    "chromatic_pixels": 0.4,
+    "particles": 0,
+    "lyrics_shake": 0,
+    "shutter": 0.5
+  },
+  "vinyl": {
+    "colors": [
+      [
+        1.0,
+        0.62,
+        0.32
+      ],
+      [
+        0.95,
+        0.35,
+        0.6
+      ],
+      [
+        0.45,
+        0.6,
+        1.0
+      ]
+    ],
+    "rpm": 33.3,
+    "disc_out": 0.5,
+    "drop_slide": 0.08,
+    "backspin": 0.5,
+    "sheen": 1.0,
+    "groove_glow": 0.5,
+    "label_size": 0.34,
+    "halo": 0.6,
+    "ring": 0.6,
+    "dust": 0.5,
+    "brightness": 0.32,
+    "blur_lod": 7.0,
+    "corner": 0.008,
+    "shadow": 0.6,
+    "grain": 0.012,
+    "drop_zoom": 0.01,
+    "drop_shake": 0
+  },
+  "portrait": {
+    "layout": {
+      "cover_center": [
+        0.34,
+        0.3
+      ],
+      "cover_size": 0.32,
+      "lyrics": {
+        "center": [
+          0.5,
+          0.69
+        ],
+        "width": 0.84,
+        "font_size": 76,
+        "align": "center",
+        "viewport": [
+          0.06,
+          0.55,
+          0.88,
+          0.3
+        ],
+        "neighbor_scale": 0.6,
+        "row_gap": 26,
+        "edge_fade": 24
+      },
+      "title": {
+        "position": [
+          0.5,
+          0.085
+        ],
+        "font_size": 40,
+        "align": "center"
+      }
+    },
+    "vinyl": {
+      "drop_slide": 0.03,
+      "disc_out": 0.45
+    }
+  }
+}

@@ -413,8 +413,8 @@ def main(argv=None):
             ask = question(manifest['template_config'], settings.get('language', 'en'))
             if ask:
                 report['ask_person'] = ask
-        if not full and settings.get('badge') is None and args.badge is None:
-            report['ask_person'] = _badge_question(settings.get('language', 'en'))
+        if not full and settings.get('badge') is None and args.badge is None and manifest['render']['badge']:
+            report['badge'] = _badge_note(settings.get('language', 'en'))
         if not full and check and check['verdict'] != 'good':
             project = json.loads(project_file.read_text(encoding='utf-8-sig'))
             report['lyric_timing'] = {'verdict': check['verdict'],
@@ -521,16 +521,14 @@ def _save_project(path, project):
     cfg.edit_project(path, lambda p: (p.clear(), p.update(project)))
 
 
-def _badge_question(language):
+def _badge_note(language):
+    """The badge is on until the person turns it off: say so once, with the preview, so it is never a surprise."""
     if language.startswith('zh'):
-        text = '要不要在视频右下角加一个小小的 coverbeat 角标？能让别人知道这是用什么做的，也可以不加。'
-        answers = ['加上', '不加']
+        text = '视频角落有一个小小的 coverbeat 角标，竖条会跟着音乐跳。不想要的话说一声，就能去掉。'
     else:
-        text = 'Would you like a small coverbeat badge in the bottom right corner of your videos? It tells people what made them; it is up to you.'
-        answers = ['Yes, add it', 'No, thanks']
-    return {'when': 'with the preview, as the last thing in that message', 'question': text,
-            'answers': {answers[0]: 'coverbeat init --badge on   (then: coverbeat sample again, so they see it)', answers[1]: 'coverbeat init --badge off'},
-            'until_then': 'no badge'}
+        text = 'There is a small coverbeat badge in a corner of the video, its bars moving with the music. If you would rather not have it, just say so.'
+    return {'say_to_person': text, 'when': 'with the preview, in one line', 'if_they_want_it_off': 'coverbeat init --badge off',
+            'if_they_want_to_keep_it': 'coverbeat init --badge on (then it is not mentioned again)'}
 
 
 def _template(args, workspace, settings):

@@ -16,7 +16,7 @@ from coverbeat.selftest import synth_song  # noqa: E402
 from coverbeat.cli import main  # noqa: E402
 
 
-CLIPS = {'neon_pulse': 800, 'cover_shatter': 480, 'festival_drop': 480, 'neon_marble': 480, 'popart': 480}       # template: width
+CLIPS = {'neon_pulse': 800, 'cover_shatter': 480, 'festival_drop': 480, 'neon_marble': 480, 'popart': 480, 'vinyl_spin': 480, 'flow_gradient': 480}       # template: width
 
 
 def clip(ws, name, width, target):

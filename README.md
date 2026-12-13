@@ -19,6 +19,7 @@ coverbeat 会从音频里检测底鼓、蓄力、drop 和人声重音，用它�
 |---|---|
 | ![](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/cover_shatter.webp) `cover_shatter` 封面碎裂 | ![](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/festival_drop.webp) `festival_drop` 音乐节舞台 |
 | ![](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/neon_marble.webp) `neon_marble` 霓虹流彩 | ![](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/popart.webp) `popart` 波普漫画 |
+| ![](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/vinyl_spin.webp) `vinyl_spin` 黑胶唱片 | ![](https://raw.githubusercontent.com/CalledDirtyPill/coverbeat/main/docs/media/flow_gradient.webp) `flow_gradient` 流光渐变 |
 
 | id | |
 |---|---|
@@ -27,6 +28,7 @@ coverbeat 会从音频里检测底鼓、蓄力、drop 和人声重音，用它�
 | `neon_impact` | classic neon fluid · 经典霓虹流体 |
 | `cover_shatter` | cover as a 3D mosaic that blows apart at drops · 封面碎裂 |
 | `flow_gradient` | calm colour field from the cover, big lyrics · 流光渐变 |
+| `vinyl_spin` | the cover as a record sleeve, a spinning vinyl with the spectrum in its grooves · 黑胶唱片 |
 | `popart` | halftone comic, Warhol grid at drops · 波普漫画 |
 | `festival_drop` | lasers, mirror floor, confetti · 音乐节舞台 |
 | `halo_pulse` | restrained spectrum halo · 光环脉冲（收敛版） |
@@ -35,8 +37,8 @@ coverbeat 会从音频里检测底鼓、蓄力、drop 和人声重音，用它�
 | `instrumental_vortex` | no text, for instrumentals · 纯音乐 |
 
 Colours, strength of every effect, lyric size, background picture, waveform (threads of light, bars, liquid) and shape
-(16:9, or 9:16 for the neon templates) can all be changed; see `skill/coverbeat/references/templates.md`.
-颜色、各种效果的强弱、歌词大小、背景图、底部波形、横竖屏（竖屏限霓虹系列）都可以改。
+(16:9, or 9:16 for the neon templates and Vinyl Spin) can all be changed; see `skill/coverbeat/references/templates.md`.
+颜色、各种效果的强弱、歌词大小、背景图、底部波形、横竖屏（竖屏限霓虹系列和黑胶唱片）都可以改。
 
 Make your own: `coverbeat template-copy neon_pulse my_look`, then edit `<workspace>/templates/my_look.json` —
 see `skill/coverbeat/references/extending.md`. Made a nice one? `coverbeat share my_look` offers it to everybody ([contributing](https://github.com/CalledDirtyPill/coverbeat/blob/main/CONTRIBUTING.md)).
@@ -86,7 +88,7 @@ coverbeat background "My_Song" photo.jpg              # your own picture behind 
 coverbeat sample "My_Song"            # 10 s preview around the first drop + contact sheet
 coverbeat render "My_Song" --aspect 9:16              # vertical, for Douyin / TikTok / Shorts (neon templates)
 coverbeat render "My_Song"            # full video, .srt, .lrc, verified against the source audio; smaller file: --quality medium
-                                      # --badge on: a small coverbeat badge in the corner (or once for all: coverbeat init --badge on)
+                                      # a small coverbeat badge sits in a corner; --badge off for one video, or coverbeat init --badge off
 ```
 
 ## Test · 测试

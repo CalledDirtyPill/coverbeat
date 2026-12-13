@@ -1,7 +1,7 @@
 """Templates and renderers are discovered, not hard-wired, so new looks can be added without touching core code.
 
 A template is a JSON file. Its optional "renderer" names the class that draws it:
-  - a built-in name: "classic", "festival", "pulse", "shatter", "popart", "flow", "marble"
+  - a built-in name: "classic", "festival", "pulse", "shatter", "popart", "flow", "vinyl", "marble"
   - or "package.module:ClassName" for a renderer you wrote yourself.
 Templates and shaders are searched in this order: extra folders from coverbeat.json, <workspace>/templates and
 <workspace>/shaders, then the built-in folders of this package. A workspace file with the same name wins.
@@ -17,6 +17,7 @@ BUILTIN_RENDERERS = {
     'popart': 'coverbeat.renderers.festival:PopArtRenderer',
     'marble': 'coverbeat.renderers.marble:MarbleRenderer',
     'flow': 'coverbeat.renderers.festival:FlowRenderer',
+    'vinyl': 'coverbeat.renderers.festival:VinylRenderer',
     'pulse': 'coverbeat.renderers.pulse:PulseRenderer',
     'shatter': 'coverbeat.renderers.shatter:ShatterRenderer',
 }
@@ -76,7 +77,7 @@ def renderer_name(template):
     if 'renderer' in template:
         return template['renderer']
     # Older templates declare their renderer by carrying its settings block.
-    for key in ('marble', 'shatter', 'pulse', 'popart', 'flow', 'festival'):
+    for key in ('marble', 'shatter', 'pulse', 'popart', 'flow', 'vinyl', 'festival'):
         if key in template:
             return key
     return 'classic'
