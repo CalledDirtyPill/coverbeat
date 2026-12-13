@@ -258,7 +258,7 @@ def render(project_file, workspace, config, start=None, duration=None, full=Fals
         badge = bool(config.get('badge')) and not still
     if badge:
         from .engine.badge import Badge
-        badge = Badge(size, template['palette'], bold or regular, data['spectrum'])
+        badge = Badge(size, data['spectrum'])
     for index in range(start_frame):   # stateful fluids pre-roll so a preview matches the full render
         t = index / fps
         renderer.fluid.step(t, features_at(data, t, fps), section_intensity(project, t))

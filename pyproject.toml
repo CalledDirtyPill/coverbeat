@@ -33,5 +33,5 @@ packages = ["coverbeat", "coverbeat.engine", "coverbeat.lyrics", "coverbeat.rend
 package-dir = {"coverbeat.skill" = "skill/coverbeat"}
 
 [tool.setuptools.package-data]
-coverbeat = ["shaders/*", "templates/*.json", "web/*"]
+coverbeat = ["shaders/*", "templates/*.json", "web/*", "assets/*"]
 "coverbeat.skill" = ["*.md", "references/*", "assets/*"]

@@ -319,11 +319,12 @@ def test_cover_and_badge():
         assert Image.open(path).size == (1600, 900)                # the person's file is never changed
     assert len(question('x', 1600, 900, 'zh')['answers']) == 3
     spectrum = np.random.default_rng(1).random((300, 72)).astype(np.float32)
-    badge = Badge((1920, 1080), {'primary': [1, 0, .5], 'secondary': [0, .6, 1]}, find_fonts()[1], spectrum)
+    badge = Badge((1920, 1080), spectrum)
+    assert [p[0] for p in __import__('coverbeat.engine.badge', fromlist=['read']).read()[2]] == ['sleeve', 'cover', 'beat'] + ['bars'] * 4
     frame = bytes(1920 * 1080 * 3)
     out = np.frombuffer(badge.apply(frame, (1920, 1080), spectrum[:3]), dtype=np.uint8).reshape(1080, 1920, 3)
     lit = np.argwhere(out.max(axis=2) > 0)
-    assert lit[:, 0].min() > 980 and lit[:, 1].min() > 1650         # bottom right, and nowhere else
+    assert lit[:, 0].min() > 980 and lit[:, 1].min() > 1550         # bottom right, and nowhere else
 
 
 if __name__ == '__main__':
