@@ -85,7 +85,10 @@ void main() {
         vec2 orbit=(uv-vec2(.5,.555))*vec2(aspect,.97);
         float r=length(orbit);
         float a=atan(orbit.y,orbit.x);
-        float frequency=texture(spectrum_tex,vec2(fract(a/6.28318+.5),.5)).r;
+        // Bass at the bottom, treble at the top, the same on both sides: the bands meet without a seam.
+        // (They used to run once round from the left, so the loud bass met the quiet treble there and the ring broke.)
+        float band=abs(atan(orbit.x,-orbit.y))/3.14159;
+        float frequency=texture(spectrum_tex,vec2(band,.5)).r;
         float rid=.48+.011*sin(a*3.0+time*.45)+frequency*.028;
         float ring=exp(-abs(r-rid)*260.0)*(.1+.32*frequency);
         col+=primary*ring;
