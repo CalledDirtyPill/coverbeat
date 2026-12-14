@@ -11,7 +11,7 @@ import numpy as np
 import moderngl
 from ..engine.audio import file_hash
 from ..engine.events import Timeline, detect
-from ..engine.gpu import Pass, Renderer, Target
+from ..engine.gpu import Pass, Renderer, Target, set_uniform
 from ..registry import find_shader
 
 
@@ -100,7 +100,7 @@ class ShatterRenderer(Renderer):
                       secondary=tuple(palette['secondary']), seam=cfg['seam'])
         for key, value in values.items():
             if key in self.tile_program:
-                self.tile_program[key].value = value
+                set_uniform(self.tile_program[key], value)
         ctx = self.ctx
         self.ms_fbo.use()
         ctx.viewport = (0, 0, *self.size)
@@ -111,7 +111,7 @@ class ShatterRenderer(Renderer):
         if self.shard_count and ev['drop_age'] < 6.5:
             for key, value in values.items():
                 if key in self.shard_program:
-                    self.shard_program[key].value = value
+                    set_uniform(self.shard_program[key], value)
             self.shard_vao.render(moderngl.TRIANGLES, instances=self.shard_count)
         ctx.disable(moderngl.DEPTH_TEST)
         ctx.copy_framebuffer(self.tile_target.fbo, self.ms_fbo)

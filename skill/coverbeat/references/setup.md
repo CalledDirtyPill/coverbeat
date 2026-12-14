@@ -5,8 +5,9 @@ installers yourself.
 
 ## Python package
 
-> Tested only on Windows with an NVIDIA graphics card. macOS, Linux, AMD / Intel and integrated graphics should work, but nobody has tried
-> yet: run `coverbeat selftest`, and tell the person plainly when theirs is one of those.
+> Tested on Windows with an NVIDIA graphics card, and on headless Linux with no graphics card (Mesa llvmpipe, on the CPU). macOS,
+> AMD / Intel and integrated graphics should work, but nobody has tried yet: run `coverbeat selftest`, and tell the person plainly when
+> theirs is one of those.
 
 Updating: `pip install -U coverbeat`, then `coverbeat skill`. If a mirror does not have the newest version yet, leave the mirror out.
 
@@ -72,8 +73,9 @@ Any GPU from the last decade should do; integrated graphics will be slower. Prob
 
 - Windows: update the graphics driver; remote desktop sessions may only offer OpenGL 1.1.
 - macOS: built in (OpenGL 4.1 core).
-- Linux desktop: Mesa or vendor driver. Headless servers: coverbeat falls back to EGL; install `libegl1` and a driver
-  (Mesa `llvmpipe` works on CPU, slowly).
+- Linux desktop: Mesa or vendor driver. Headless servers and cloud machines: coverbeat falls back to EGL; install `libegl1` and a
+  driver. With no graphics card, `libegl1 libegl-mesa0` (Debian/Ubuntu) gives Mesa `llvmpipe` on the CPU: every template works and
+  looks the same, at several seconds of rendering per second of video; ask before installing system packages.
 
 ## Fonts for Chinese lyrics
 

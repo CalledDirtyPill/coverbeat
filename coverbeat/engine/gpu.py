@@ -59,6 +59,20 @@ def shader_source(name):
                   find_shader(name).read_text(encoding='utf-8'), flags=re.M)
 
 
+def set_uniform(uniform, value):
+    """Write a uniform, trimming arrays to what the driver kept.
+
+    Mesa (llvmpipe, and AMD/Intel on Linux) drops the trailing elements of a uniform array that the shader never reads,
+    so "float kick_age[8]" can come back as 1 or 3 long; NVIDIA keeps all 8. Only the leading elements are live."""
+    keep = uniform.array_length
+    if isinstance(value, (list, tuple, np.ndarray)) and len(value) > keep:
+        if uniform.dimension == 1:                         # float[n]: a flat list of numbers
+            value = float(value[0]) if keep == 1 else [float(v) for v in value[:keep]]
+        elif len(value) and isinstance(value[0], (list, tuple, np.ndarray)):   # vecN[n]: a list of vectors
+            value = tuple(value[0]) if keep == 1 else [tuple(v) for v in value[:keep]]
+    uniform.value = value
+
+
 class Pass:
     def __init__(self, ctx, fragment):
         self.ctx = ctx
@@ -75,7 +89,7 @@ class Pass:
                 self.program[name].value = unit
         for key, value in uniforms.items():
             if key in self.program:
-                self.program[key].value = value
+                set_uniform(self.program[key], value)
         self.vao.render(mode=moderngl.TRIANGLES, vertices=3)
 
 class Fluid:

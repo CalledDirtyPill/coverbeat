@@ -64,9 +64,12 @@ Needs Python 3.9+ and an OpenGL 3.3 graphics card; ffmpeg comes along, git is no
 
 需要 Python 3.9+ 和支持 OpenGL 3.3 的显卡；ffmpeg 会自动带上，不需要 git。国内安装请在后面加 `-i https://pypi.tuna.tsinghua.edu.cn/simple`，如果提示找不到这个包，是镜像还没同步，去掉这段再试。想让歌词全自动定时，改装 `"coverbeat[all]"`（1–3 GB，另需 0.5–3 GB 的识别模型，只有在你同意后才会下载）。
 
-> **Tested only on Windows with an NVIDIA graphics card.** macOS, Linux, AMD / Intel and integrated graphics may work, but have not been tried.
+> **Tested on Windows with an NVIDIA graphics card, and on headless Linux with no graphics card at all** (Mesa llvmpipe renders on the
+> CPU: `apt install libegl1 libegl-mesa0`; every template works, many times slower). macOS, AMD / Intel and integrated graphics may work,
+> but have not been tried.
 >
-> **目前只在带 NVIDIA 独立显卡的 Windows 上跑过。** macOS、Linux、AMD / Intel 显卡和核显也许能用，但没有测试过。
+> **在带 NVIDIA 独立显卡的 Windows 上跑过，也在完全没有显卡的 Linux 服务器上跑过**（Mesa llvmpipe 用 CPU 渲染：`apt install libegl1 libegl-mesa0`；
+> 所有模板都能出，只是慢很多）。macOS、AMD / Intel 显卡和核显也许能用，但没有测试过。
 
 ## Use by hand · 手动使用
 

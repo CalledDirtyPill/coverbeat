@@ -15,7 +15,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from coverbeat.engine.audio import analyze, file_hash  # noqa: E402
 from coverbeat.engine.events import detect  # noqa: E402
-from coverbeat.engine.gpu import fit_backdrop  # noqa: E402
+from coverbeat.engine.gpu import fit_backdrop, set_uniform  # noqa: E402
 from coverbeat import tap  # noqa: E402
 from coverbeat.config import edit_project, project_id  # noqa: E402
 from coverbeat.engine.text import TOKEN, Face, undrawable, wrap  # noqa: E402
@@ -327,6 +327,24 @@ def test_cover_and_badge():
     assert lit[:, 0].min() > 980 and lit[:, 1].min() > 1550         # bottom right, and nowhere else
 
 
+def test_trimmed_uniform_arrays():
+    """Mesa (llvmpipe, AMD/Intel on Linux) shortens a uniform array to the elements a shader reads; NVIDIA does not."""
+    class Uniform:
+        def __init__(self, array_length, dimension):
+            self.array_length, self.dimension, self.value = array_length, dimension, None
+    ages = [.4, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0]
+    for length, expected in ((8, ages), (3, ages[:3]), (1, .4)):
+        u = Uniform(length, 1)
+        set_uniform(u, ages)
+        assert u.value == expected, (length, u.value)
+    u = Uniform(1, 3)                                   # a plain vec3 is not an array: left alone
+    set_uniform(u, (1.0, .5, 0.0))
+    assert u.value == (1.0, .5, 0.0)
+    u = Uniform(2, 2)                                   # vec2[4] kept as vec2[2]
+    set_uniform(u, [(0, 1), (2, 3), (4, 5), (6, 7)])
+    assert u.value == [(0, 1), (2, 3)]
+
+
 if __name__ == '__main__':
     test_cover_and_badge()
     test_languages()
@@ -340,4 +358,5 @@ if __name__ == '__main__':
     test_tap()
     test_any_song_length()
     test_background_whole()
+    test_trimmed_uniform_arrays()
     print('passed')

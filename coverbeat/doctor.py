@@ -2,6 +2,7 @@
 import importlib
 import platform as host
 import subprocess
+import os
 import sys
 from pathlib import Path
 from . import config as cfg
@@ -40,11 +41,18 @@ def run(workspace, search=None):
     try:
         ctx = create_context()
         report['opengl'] = ctx.info['GL_RENDERER'] + ' / ' + ctx.info['GL_VERSION']
+        if any(name in ctx.info['GL_RENDERER'].lower() for name in ('llvmpipe', 'softpipe', 'swiftshader', 'software')):
+            report['next_steps'].append('No graphics card in use: OpenGL runs on the CPU. Renders look the same but take several '
+                                        'seconds per second of video; use --draft samples while choosing.')
         ctx.release()
     except Exception as exc:
         report['opengl'] = None
         report['missing'].append('opengl')
         report['next_steps'].append(f'OpenGL 3.3 is required for rendering: {exc}')
+        if sys.platform.startswith('linux') and not os.environ.get('DISPLAY'):
+            report['next_steps'].append('Headless Linux (no display, e.g. a server or cloud machine): install EGL and Mesa, '
+                                        'e.g. "sudo apt install libegl1 libegl-mesa0" on Debian/Ubuntu. Without a graphics card '
+                                        'Mesa renders on the CPU (llvmpipe): every template works, many times slower.')
     regular, bold = find_fonts(settings, workspace)
     report['fonts'] = {'regular': regular, 'bold': bold}
     if not regular:
